@@ -97,3 +97,30 @@ func TestErrorsWhileReadyIgnoresPreviousContainerLogs(t *testing.T) {
 		t.Errorf("logs of the previous instance reported: %+v", p)
 	}
 }
+
+// Errors that keep recovering on retry are not a silent failure.
+func TestErrorsWhileReadyIgnoresRetriesThatRecover(t *testing.T) {
+	var lines []string
+	for i := 0; i < 20; i++ {
+		lines = append(lines, "ERROR job 7: upstream timeout, retrying (attempt 1/3)", "job 7 completed after retry")
+	}
+	p, lr := readyPodWithLogs(lines)
+	if _, ok := erroringContainer(p, lr); ok {
+		t.Fatal("recovered retries must not be reported")
+	}
+	// The same errors without the recovery lines still are.
+	var failing []string
+	for i := 0; i < 20; i++ {
+		failing = append(failing, "ERROR job 7: upstream timeout, retrying (attempt 1/3)", "WARN backlog growing")
+	}
+	p, lr = readyPodWithLogs(failing)
+	if _, ok := erroringContainer(p, lr); !ok {
+		t.Fatal("errors without recovery must still be reported")
+	}
+}
+
+func readyPodWithLogs(lines []string) (model.PodSummary, model.LogRecord) {
+	p := model.PodSummary{Name: "w-1", Namespace: "shop", Phase: "Running", Ready: true,
+		Containers: []model.ContainerStatus{{Name: "w", Ready: true, State: "running"}}}
+	return p, model.LogRecord{PodName: "w-1", ContainerName: "w", Lines: lines}
+}

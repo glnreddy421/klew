@@ -3,6 +3,8 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"strings"
 	"testing"
 
@@ -277,5 +279,103 @@ func TestPrompts(t *testing.T) {
 	}
 	if _, err := cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: "troubleshoot_namespace"}); err == nil {
 		t.Error("missing namespace: want error")
+	}
+}
+
+// include_specs returns every object's YAML in one call, with the same
+// masking as klew_get_resource: no Secret value, no last-applied copy.
+func TestListResourcesIncludeSpecsNeverLeaksSecrets(t *testing.T) {
+	const value = "hunter2-very-secret"
+	sec := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "shop", Annotations: map[string]string{lastApplied: `{"stringData":{"password":"` + value + `"}}`}},
+		Data:       map[string][]byte{"password": []byte(value)},
+	}
+	pod := testPod("web-1", "Running", map[string]string{"app": "web"}, "web")
+	pod.Spec.Containers[0].Env = []corev1.EnvVar{{Name: "DB_PASSWORD", Value: value}}
+	cs := connect(t, resourceServer(t, Options{}, sec, pod))
+
+	res, out := call(t, cs, "klew_list_resources", map[string]any{"namespace": "shop", "resource_type": "secrets", "include_specs": true})
+	if res.IsError {
+		t.Fatal(errText(res))
+	}
+	raw := resultJSON(t, res)
+	for _, leak := range []string{value, "aHVudGVyMi12ZXJ5LXNlY3JldA==", lastApplied} {
+		if strings.Contains(raw, leak) {
+			t.Errorf("secret specs contain %q", leak)
+		}
+	}
+	items := out["items"].([]any)
+	if spec, _ := items[0].(map[string]any)["spec"].(string); !strings.Contains(spec, "‹redacted› (19 bytes)") {
+		t.Errorf("want masked sizes in the spec:\n%s", spec)
+	}
+
+	res, out = call(t, cs, "klew_list_resources", map[string]any{"namespace": "shop", "resource_type": "pods", "include_specs": true})
+	if res.IsError {
+		t.Fatal(errText(res))
+	}
+	if strings.Contains(resultJSON(t, res), value) {
+		t.Error("pod specs contain a credential-named env value")
+	}
+	spec, _ := out["items"].([]any)[0].(map[string]any)["spec"].(string)
+	if !strings.Contains(spec, "containerStatuses") {
+		t.Errorf("pod specs keep status:\n%s", spec)
+	}
+
+	// Without the flag, rows stay compact.
+	_, out = call(t, cs, "klew_list_resources", map[string]any{"namespace": "shop", "resource_type": "pods"})
+	if _, ok := out["items"].([]any)[0].(map[string]any)["spec"]; ok {
+		t.Error("spec returned without include_specs")
+	}
+}
+
+func TestAttachSpecsCapsTotalSize(t *testing.T) {
+	var rows []resourceRow
+	var objs []unstructured.Unstructured
+	big := strings.Repeat("x", maxListSpecLen)
+	for i := 0; i < 15; i++ {
+		rows = append(rows, resourceRow{Name: fmt.Sprint(i)})
+		objs = append(objs, unstructured.Unstructured{Object: map[string]any{"kind": "ConfigMap", "data": map[string]any{"k": big}}})
+	}
+	if !(shaper{}).attachSpecs(rows, objs, false, false) {
+		t.Fatal("want truncation reported")
+	}
+	total := 0
+	for _, r := range rows {
+		total += len([]rune(r.Spec))
+	}
+	if total > maxListSpecsTotal {
+		t.Fatalf("specs total %d runes, over %d", total, maxListSpecsTotal)
+	}
+}
+
+func TestTrimListObjectKeepsWhatMatters(t *testing.T) {
+	o := map[string]any{
+		"metadata": map[string]any{"name": "exporter-1", "uid": "abc", "resourceVersion": "9", "ownerReferences": []any{map[string]any{"kind": "ReplicaSet"}}},
+		"spec": map[string]any{
+			"dnsPolicy": "ClusterFirst", "restartPolicy": "Always", "terminationGracePeriodSeconds": float64(30),
+			"priorityClassName": "telemetry-critical",
+			"tolerations":       []any{map[string]any{"key": "node.kubernetes.io/not-ready"}},
+			"volumes":           []any{map[string]any{"name": "kube-api-access-x1"}, map[string]any{"name": "journal"}},
+			"containers": []any{map[string]any{
+				"name": "exporter", "imagePullPolicy": "IfNotPresent", "terminationMessagePath": "/dev/termination-log",
+				"livenessProbe": map[string]any{"exec": map[string]any{"command": []any{"/bin/healthcheck"}}},
+				"ports":         []any{map[string]any{"containerPort": float64(8080), "hostPort": float64(8080)}},
+				"volumeMounts":  []any{map[string]any{"mountPath": "/var/run/secrets/kubernetes.io/serviceaccount"}},
+			}},
+		},
+		"status": map[string]any{"conditions": []any{"x"}, "containerStatuses": []any{map[string]any{"name": "exporter", "containerID": "c", "restartCount": float64(3)}}},
+	}
+	trimListObject(o)
+	b, _ := json.Marshal(o)
+	s := string(b)
+	for _, gone := range []string{"uid", "resourceVersion", "ownerReferences", "ClusterFirst", "kube-api-access", "not-ready", "IfNotPresent", "termination-log", "serviceaccount", "conditions", "containerID"} {
+		if strings.Contains(s, gone) {
+			t.Errorf("%q not trimmed: %s", gone, s)
+		}
+	}
+	for _, kept := range []string{"/bin/healthcheck", "hostPort", "telemetry-critical", "journal", "restartCount"} {
+		if !strings.Contains(s, kept) {
+			t.Errorf("%q lost: %s", kept, s)
+		}
 	}
 }

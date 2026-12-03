@@ -3,8 +3,11 @@ package kube
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -122,9 +125,11 @@ func DefaultCollectors() []EvidenceCollector {
 		NewCollectorWithAccess("ingresses", []Access{list("networking.k8s.io", "ingresses")}, collectIngresses),
 		NewCollectorWithAccess("events", []Access{list("", "events")}, collectEventsStep),
 		NewCollectorWithAccess("logs", []Access{{Resource: "pods", Subresource: "log", Verb: "get"}}, collectLogsStep),
+		NewCollectorWithAccess("missing-keys", []Access{{Resource: "secrets", Verb: "get"}, {Resource: "configmaps", Verb: "get"}}, collectMissingKeys),
 		NewCollectorWithAccess("hpas", []Access{list("autoscaling", "horizontalpodautoscalers")}, collectHPAs),
 		NewCollectorWithAccess("nodes", []Access{{Resource: "nodes", Verb: "list", ClusterScoped: true}}, collectNodesStep),
 		NewCollectorWithAccess("node-pods", []Access{list("", "pods")}, collectNodePods),
+		NewCollectorWithAccess("node-oom", []Access{{Resource: "events", Verb: "list", ClusterScoped: true}}, collectNodeOOMEvents),
 		NewCollector("admission", collectAdmission),
 		NewCollector("metrics", collectMetricsStep),
 		parallelCollector{name: "resources", children: resourceCollectors()},
@@ -299,6 +304,68 @@ func collectLogsStep(ctx context.Context, env *CollectEnv, b *model.EvidenceBund
 	}
 }
 
+// missingKeyRe matches the kubelet's message for an env var that names a key
+// its Secret or ConfigMap does not have.
+var missingKeyRe = regexp.MustCompile(`couldn't find key (\S+) in (Secret|ConfigMap) ([^/\s]+)/([^\s"]+)`)
+
+// collectMissingKeys reads the key names, and only the key names, of each
+// Secret or ConfigMap a container failed to start on for want of a key, so the
+// finding can say which keys exist. Values are never kept.
+func collectMissingKeys(ctx context.Context, env *CollectEnv, b *model.EvidenceBundle) {
+	seen := map[string]bool{}
+	for _, p := range b.Pods {
+		for _, c := range p.Containers {
+			m := missingKeyRe.FindStringSubmatch(c.Message)
+			if len(m) < 5 || m[3] != env.Namespace {
+				continue
+			}
+			kind, name := m[2], m[4]
+			id := kind + "/" + name
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			keys, err := keyNames(ctx, env, kind, name)
+			if err != nil {
+				continue
+			}
+			b.KeyLists = append(b.KeyLists, model.KeyList{Kind: kind, Name: name, Namespace: env.Namespace, Keys: keys})
+		}
+	}
+}
+
+// keyNames returns the sorted key names of a Secret or ConfigMap. Values are
+// read by the API call but never kept.
+func keyNames(ctx context.Context, env *CollectEnv, kind, name string) ([]string, error) {
+	var keys []string
+	switch kind {
+	case "Secret":
+		s, err := env.Client.Clientset.CoreV1().Secrets(env.Namespace).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return nil, err
+		}
+		for k := range s.Data {
+			keys = append(keys, k)
+		}
+		for k := range s.StringData {
+			keys = append(keys, k)
+		}
+	case "ConfigMap":
+		cm, err := env.Client.Clientset.CoreV1().ConfigMaps(env.Namespace).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return nil, err
+		}
+		for k := range cm.Data {
+			keys = append(keys, k)
+		}
+		for k := range cm.BinaryData {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	return keys, nil
+}
+
 func collectHPAs(ctx context.Context, env *CollectEnv, b *model.EvidenceBundle) {
 	if !env.Allowed("horizontalpodautoscalers", "list") {
 		return
@@ -324,10 +391,60 @@ func collectNodesStep(ctx context.Context, env *CollectEnv, b *model.EvidenceBun
 	b.Nodes = env.Collector.collectNodes(ctx, b.Pods)
 }
 
+// nodeOOMReasons are the Node event reasons that report a kernel OOM kill.
+var nodeOOMReasons = []string{"OOMKilling", "SystemOOM"}
+
+const (
+	nodeOOMWindow = 6 * time.Hour
+	maxNodeOOM    = 20
+)
+
+// collectNodeOOMEvents keeps recent kernel OOM-kill events on the nodes this
+// namespace's pods run on. A process killed inside a container whose main
+// process survives leaves no trace in the pod, only on the node.
+func collectNodeOOMEvents(ctx context.Context, env *CollectEnv, b *model.EvidenceBundle) {
+	nodes := map[string]bool{}
+	for _, p := range b.Pods {
+		if p.Node != "" {
+			nodes[p.Node] = true
+		}
+	}
+	if len(nodes) == 0 {
+		return
+	}
+	cutoff := time.Now().Add(-nodeOOMWindow)
+	for _, reason := range nodeOOMReasons {
+		list, err := env.Collector.Client.Clientset.CoreV1().Events("").List(ctx, metav1.ListOptions{
+			FieldSelector: "involvedObject.kind=Node,reason=" + reason,
+		})
+		if err != nil {
+			continue
+		}
+		for _, e := range list.Items {
+			r := coreEventToRecord(e)
+			if !nodes[r.InvolvedObject.Name] || eventTimeOf(r).Before(cutoff) {
+				continue
+			}
+			b.NodeOOMEvents = append(b.NodeOOMEvents, r)
+			if len(b.NodeOOMEvents) >= maxNodeOOM {
+				return
+			}
+		}
+	}
+}
+
+func eventTimeOf(r model.EventRecord) time.Time {
+	if !r.LastSeen.IsZero() {
+		return r.LastSeen.Time()
+	}
+	return r.Timestamp.Time()
+}
+
 func collectNodePods(ctx context.Context, env *CollectEnv, b *model.EvidenceBundle) {
 	if env.Allowed("pods", "list") && len(b.Nodes) > 0 {
 		b.NodePods = env.Collector.collectPodsOnNodes(ctx, b.Nodes, b.Pods)
 	}
+	EnrichNodePacking(b.Nodes, b.Pods, b.NodePods)
 }
 
 func collectAdmission(ctx context.Context, env *CollectEnv, b *model.EvidenceBundle) {
@@ -342,6 +459,7 @@ func collectAdmission(ctx context.Context, env *CollectEnv, b *model.EvidenceBun
 
 func collectMetricsStep(ctx context.Context, env *CollectEnv, b *model.EvidenceBundle) {
 	b.Metrics = CollectMetrics(ctx, env.Client, b.Pods)
+	AttachNodeUsage(ctx, env.Client, b.Nodes)
 }
 
 // collectJobs lists Jobs in scope: all of them without a query, otherwise those

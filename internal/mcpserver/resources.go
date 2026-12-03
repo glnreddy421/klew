@@ -13,6 +13,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/yaml"
 
@@ -46,7 +47,7 @@ func (s *Server) registerResourceTools(srv *mcp.Server) {
 		Description: "List objects of one resource type in a namespace (or cluster-wide for cluster-scoped types such as nodes), like kubectl get. " +
 			"Accepts any type the cluster serves, including custom resources: kind (Deployment), plural (deployments), short name (deploy) or resource.group. " +
 			"Each row has name, age, status, owner and the type's key columns (ready, restarts, node, replicas, ports, …); Secret rows show only type and key count. " +
-			"Filter with label_selector and field_selector. For why something is failing use klew_investigate instead.",
+			"Filter with label_selector and field_selector. include_specs returns every listed object's YAML in the same call (like kubectl get -o yaml), with Secret values and credential-named env values masked. For why something is failing use klew_investigate instead.",
 		Annotations: readOnly("List resources", true),
 		InputSchema: schemaFor[listResourcesIn](map[string]func(*jsonschema.Schema){
 			"resource_type": pattern(`^[A-Za-z0-9.\-]+$`, 253),
@@ -139,6 +140,7 @@ type listResourcesIn struct {
 	LabelSelector string `json:"label_selector,omitempty" jsonschema:"Kubernetes label selector, e.g. app=web,tier!=cache."`
 	FieldSelector string `json:"field_selector,omitempty" jsonschema:"Kubernetes field selector, e.g. status.phase=Failed or spec.nodeName=node-1 (supported fields depend on the type)."`
 	Limit         int    `json:"limit,omitempty" jsonschema:"Max objects to return."`
+	IncludeSpecs  bool   `json:"include_specs,omitempty" jsonschema:"Also return each object's YAML (status left out except for pods; managedFields and last-applied-configuration removed; secrets masked), like kubectl get -o yaml. One call instead of klew_get_resource per object; costs more context."`
 }
 
 // resourceRow is one object as a compact table row.
@@ -149,6 +151,8 @@ type resourceRow struct {
 	Owner     string `json:"owner,omitempty"`
 	// Fields are the type's key columns (ready, restarts, node, ports, …).
 	Fields map[string]string `json:"fields,omitempty"`
+	// Spec is the object's YAML when include_specs is set.
+	Spec string `json:"spec,omitempty"`
 }
 
 type listResourcesOut struct {
@@ -198,6 +202,11 @@ func (s *Server) listResources(ctx context.Context, _ *mcp.CallToolRequest, in l
 		Items: mapSlice(list.Entities, listRow), More: list.More, Remaining: list.Remaining, Note: note,
 	}
 	out.Returned = len(out.Items)
+	if in.IncludeSpecs {
+		if truncated := s.shape.attachSpecs(out.Items, list.Objects, r.Group == "" && r.Resource == "secrets", r.Group == "" && r.Resource == "pods"); truncated {
+			out.Note = strings.TrimSpace(out.Note + " Some specs were shortened or left out to stay within the size limit; use klew_get_resource for those.")
+		}
+	}
 	if out.More {
 		out.Note = strings.TrimSpace(out.Note + " More objects exist; narrow with label_selector or field_selector, or raise limit.")
 	}
@@ -483,6 +492,180 @@ func (sh shaper) manifest(obj map[string]any, secret bool) (string, bool) {
 		return string(text), false
 	}
 	return string(text[:maxManifestLen]) + "\n# …truncated", true
+}
+
+const (
+	// maxListSpecLen caps one object's YAML in a klew_list_resources result,
+	// and maxListSpecsTotal all of them together, in runes.
+	maxListSpecLen    = 6000
+	maxListSpecsTotal = 60000
+)
+
+// attachSpecs sets each row's Spec from the listed objects, in order. Status
+// is left out except for pods, whose container states matter. It reports
+// whether any spec was shortened or left out.
+func (sh shaper) attachSpecs(rows []resourceRow, objs []unstructured.Unstructured, secret, pod bool) bool {
+	total, truncated := 0, false
+	for i := range rows {
+		if i >= len(objs) {
+			break
+		}
+		o := runtime.DeepCopyJSON(objs[i].Object)
+		if !pod {
+			delete(o, "status")
+		}
+		trimListObject(o)
+		text, cut := sh.manifest(o, secret)
+		if r := []rune(text); len(r) > maxListSpecLen {
+			text, cut = string(r[:maxListSpecLen])+"\n# …truncated", true
+		}
+		if total+len([]rune(text)) > maxListSpecsTotal {
+			truncated = true
+			continue
+		}
+		total += len([]rune(text))
+		rows[i].Spec = text
+		truncated = truncated || cut
+	}
+	return truncated
+}
+
+// trimListObject drops bookkeeping and defaulted fields that say nothing about
+// what is wrong, so a bulk read of many objects stays small: object IDs,
+// owner references, Kubernetes' default container and pod settings, the
+// service-account token volume, and pod conditions (the container statuses
+// stay).
+func trimListObject(o map[string]any) {
+	if meta, ok := o["metadata"].(map[string]any); ok {
+		deleteKeys(meta, "uid", "resourceVersion", "generation", "ownerReferences", "generateName")
+	}
+	if st, ok := o["status"].(map[string]any); ok {
+		deleteKeys(st, "conditions", "hostIPs", "podIPs", "qosClass")
+		for _, field := range []string{"containerStatuses", "initContainerStatuses"} {
+			cs, _ := st[field].([]any)
+			for _, c := range cs {
+				if m, ok := c.(map[string]any); ok {
+					deleteKeys(m, "containerID", "imageID", "volumeMounts", "user", "allocatedResources", "resources")
+				}
+			}
+		}
+	}
+	if pod := podSpecOf(o); pod != nil {
+		trimPodSpec(pod)
+	}
+}
+
+func deleteKeys(m map[string]any, keys ...string) {
+	for _, k := range keys {
+		delete(m, k)
+	}
+}
+
+// dropItems removes the items of m[field] that drop matches, and the field
+// itself when nothing is left.
+func dropItems(m map[string]any, field string, drop func(map[string]any) bool) {
+	items, ok := m[field].([]any)
+	if !ok {
+		return
+	}
+	kept := items[:0]
+	for _, it := range items {
+		if im, _ := it.(map[string]any); im != nil && drop(im) {
+			continue
+		}
+		kept = append(kept, it)
+	}
+	if len(kept) == 0 {
+		delete(m, field)
+	} else {
+		m[field] = kept
+	}
+}
+
+// trimPodSpec drops Kubernetes' default pod and container settings, its
+// default tolerations and the service-account token volume.
+func trimPodSpec(pod map[string]any) {
+	defaults := map[string]any{
+		"dnsPolicy": "ClusterFirst", "restartPolicy": "Always", "schedulerName": "default-scheduler",
+		"securityContext": map[string]any{}, "terminationGracePeriodSeconds": int64(30),
+		"enableServiceLinks": true, "preemptionPolicy": "PreemptLowerPriority", "priority": int64(0),
+	}
+	for k, v := range defaults {
+		if equalJSON(pod[k], v) {
+			delete(pod, k)
+		}
+	}
+	dropItems(pod, "tolerations", func(t map[string]any) bool {
+		key, _ := t["key"].(string)
+		return key == "node.kubernetes.io/not-ready" || key == "node.kubernetes.io/unreachable"
+	})
+	dropItems(pod, "volumes", func(v map[string]any) bool {
+		name, _ := v["name"].(string)
+		return strings.HasPrefix(name, "kube-api-access-")
+	})
+	for _, field := range []string{"containers", "initContainers"} {
+		cs, _ := pod[field].([]any)
+		for _, c := range cs {
+			if m, ok := c.(map[string]any); ok {
+				trimContainer(m)
+			}
+		}
+	}
+}
+
+func trimContainer(m map[string]any) {
+	for k, v := range map[string]string{
+		"terminationMessagePath": "/dev/termination-log", "terminationMessagePolicy": "File", "imagePullPolicy": "IfNotPresent",
+	} {
+		if m[k] == v {
+			delete(m, k)
+		}
+	}
+	dropItems(m, "volumeMounts", func(vm map[string]any) bool {
+		return vm["mountPath"] == "/var/run/secrets/kubernetes.io/serviceaccount"
+	})
+}
+
+// podSpecOf returns the pod spec inside a Pod, a workload template or a
+// CronJob's job template, or nil.
+func podSpecOf(o map[string]any) map[string]any {
+	spec, _ := o["spec"].(map[string]any)
+	if spec == nil {
+		return nil
+	}
+	if _, ok := spec["containers"]; ok {
+		return spec
+	}
+	if jt, ok := spec["jobTemplate"].(map[string]any); ok {
+		spec, _ = jt["spec"].(map[string]any)
+		if spec == nil {
+			return nil
+		}
+	}
+	tpl, _ := spec["template"].(map[string]any)
+	if tpl == nil {
+		return nil
+	}
+	ps, _ := tpl["spec"].(map[string]any)
+	return ps
+}
+
+func equalJSON(a, b any) bool {
+	switch bv := b.(type) {
+	case map[string]any:
+		am, ok := a.(map[string]any)
+		return ok && len(am) == len(bv)
+	case int64:
+		switch av := a.(type) {
+		case int64:
+			return av == bv
+		case float64:
+			return int64(av) == bv
+		}
+		return false
+	default:
+		return a == b
+	}
 }
 
 // maskManifest walks the object: {name, value} pairs (env vars, and any list

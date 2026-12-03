@@ -100,6 +100,9 @@ type PodSummary struct {
 	RelatedCRDKinds []string          `json:"relatedCRDKinds,omitempty"`
 	// Unschedulable is the scheduler's reason when the pod cannot be placed.
 	Unschedulable string `json:"unschedulable,omitempty"`
+	// NodeSelector is spec.nodeSelector, e.g. "disktype=ssd"; set only for a
+	// pod that cannot be placed.
+	NodeSelector string `json:"nodeSelector,omitempty"`
 	// ServiceAccount is the pod's service account name.
 	ServiceAccount string `json:"serviceAccount,omitempty"`
 }
@@ -122,20 +125,30 @@ type ContainerStatus struct {
 	LastState    string     `json:"lastState,omitempty"`
 	LastReason   string     `json:"lastReason,omitempty"`
 	LastExitCode int32      `json:"lastExitCode,omitempty"`
-	RequestsCPU  string     `json:"requestsCPU,omitempty"`
-	RequestsMem  string     `json:"requestsMem,omitempty"`
-	LimitsCPU    string     `json:"limitsCPU,omitempty"`
-	LimitsMem    string     `json:"limitsMem,omitempty"`
-	Command      []string   `json:"command,omitempty"`
-	Args         []string   `json:"args,omitempty"`
+	// LastMessage is the container runtime's message when the previous run
+	// could not start (StartError, ContainerCannotRun), e.g. a missing
+	// executable. It is not application output.
+	LastMessage string `json:"lastMessage,omitempty"`
+	// LastFinishedAt is when the previous run of the container ended.
+	LastFinishedAt *Timestamp `json:"lastFinishedAt,omitempty"`
+	RequestsCPU    string     `json:"requestsCPU,omitempty"`
+	RequestsMem    string     `json:"requestsMem,omitempty"`
+	LimitsCPU      string     `json:"limitsCPU,omitempty"`
+	LimitsMem      string     `json:"limitsMem,omitempty"`
+	Command        []string   `json:"command,omitempty"`
+	Args           []string   `json:"args,omitempty"`
 	// Ports are the declared container ports, e.g. "80/TCP".
 	Ports []string `json:"ports,omitempty"`
+	// PortNames maps each named container port to its number, e.g. "web=8080".
+	PortNames []string `json:"portNames,omitempty"`
 	// ReadinessProbe and LivenessProbe describe the probe action, e.g. "http-get :8080/healthz".
 	ReadinessProbe string `json:"readinessProbe,omitempty"`
 	LivenessProbe  string `json:"livenessProbe,omitempty"`
 	// Mounts are volume mount paths with their volume, e.g. "/data (data)".
 	// The service account token mount is left out.
 	Mounts []string `json:"mounts,omitempty"`
+	// ReadOnlyRootFS is securityContext.readOnlyRootFilesystem.
+	ReadOnlyRootFS bool `json:"readOnlyRootFS,omitempty"`
 }
 
 // ReplicaSetSummary links rollout generations.
@@ -166,6 +179,15 @@ type JobSummary struct {
 	FailedMessage string `json:"failedMessage,omitempty"`
 }
 
+// KeyList is the key names of one Secret or ConfigMap. Values are never read
+// into it.
+type KeyList struct {
+	Kind      string   `json:"kind"`
+	Name      string   `json:"name"`
+	Namespace string   `json:"namespace"`
+	Keys      []string `json:"keys"`
+}
+
 // ServiceSummary includes endpoint readiness.
 type ServiceSummary struct {
 	Name           string   `json:"name"`
@@ -176,6 +198,9 @@ type ServiceSummary struct {
 	ReadyEndpoints int      `json:"readyEndpoints"`
 	TotalEndpoints int      `json:"totalEndpoints"`
 	Ports          []string `json:"ports,omitempty"`
+	// TargetPorts are the ports traffic is sent to on the pods, one per
+	// entry of Ports: a number, or a named container port.
+	TargetPorts []string `json:"targetPorts,omitempty"`
 }
 
 // IngressSummary routes traffic to services.
@@ -215,7 +240,7 @@ type LogRecord struct {
 	CollectedAt   Timestamp `json:"collectedAt"`
 }
 
-// NodeSummary is node pressure context for scheduled pods.
+// NodeSummary is node pressure and packing context for scheduled pods.
 type NodeSummary struct {
 	Name             string   `json:"name"`
 	Ready            bool     `json:"ready"`
@@ -229,6 +254,18 @@ type NodeSummary struct {
 	AllocatableMemMi int64    `json:"allocatableMemMi,omitempty"`
 	CapacityCPUM     int64    `json:"capacityCpuMillicores,omitempty"`
 	CapacityMemMi    int64    `json:"capacityMemMi,omitempty"`
+	// Requested* sum container requests of pods on this node (investigation
+	// pods plus other pods collected on the same nodes).
+	RequestedCPUM  int64 `json:"requestedCpuMillicores,omitempty"`
+	RequestedMemMi int64 `json:"requestedMemMi,omitempty"`
+	// Usage* is live node usage from metrics-server when available.
+	UsageCPUM  int64 `json:"usageCpuMillicores,omitempty"`
+	UsageMemMi int64 `json:"usageMemMi,omitempty"`
+	// UsageKnown is true when metrics-server returned a NodeMetrics row for
+	// this node (usage may still be zero on an idle node).
+	UsageKnown bool `json:"usageKnown,omitempty"`
+	// PodCount is how many non-terminal pods were summed into Requested*.
+	PodCount int `json:"podCount,omitempty"`
 }
 
 // HPASummary horizontal pod autoscaler state.
@@ -266,26 +303,33 @@ type MetricsSummary struct {
 
 // EvidenceBundle is the collected read-only investigation snapshot.
 type EvidenceBundle struct {
-	CollectedAt        Timestamp                  `json:"collectedAt"`
-	KubeContext        KubeContext                `json:"kubeContext"`
-	Namespace          string                     `json:"namespace"`
-	Query              string                     `json:"query"`
-	MatchedObjects     []MatchedObject            `json:"matchedObjects"`
-	Workloads          []WorkloadSummary          `json:"workloads"`
-	Pods               []PodSummary               `json:"pods"`
-	ReplicaSets        []ReplicaSetSummary        `json:"replicaSets"`
-	Jobs               []JobSummary               `json:"jobs,omitempty"`
-	Services           []ServiceSummary           `json:"services"`
-	Ingresses          []IngressSummary           `json:"ingresses"`
-	Events             []EventRecord              `json:"events"`
-	Logs               []LogRecord                `json:"logs"`
-	PreviousLogs       []LogRecord                `json:"previousLogs"`
-	Nodes              []NodeSummary              `json:"nodes"`
-	NodePods           []PodSummary               `json:"nodePods,omitempty"` // co-located pods on investigation node(s)
-	HPAs               []HPASummary               `json:"hpas"`
-	ConfigRefs         []ResourceRef              `json:"configRefs"`
-	SecretRefs         []ResourceRef              `json:"secretRefs"`
-	PVCRefs            []ResourceRef              `json:"pvcRefs"`
+	CollectedAt    Timestamp           `json:"collectedAt"`
+	KubeContext    KubeContext         `json:"kubeContext"`
+	Namespace      string              `json:"namespace"`
+	Query          string              `json:"query"`
+	MatchedObjects []MatchedObject     `json:"matchedObjects"`
+	Workloads      []WorkloadSummary   `json:"workloads"`
+	Pods           []PodSummary        `json:"pods"`
+	ReplicaSets    []ReplicaSetSummary `json:"replicaSets"`
+	Jobs           []JobSummary        `json:"jobs,omitempty"`
+	Services       []ServiceSummary    `json:"services"`
+	Ingresses      []IngressSummary    `json:"ingresses"`
+	Events         []EventRecord       `json:"events"`
+	Logs           []LogRecord         `json:"logs"`
+	PreviousLogs   []LogRecord         `json:"previousLogs"`
+	Nodes          []NodeSummary       `json:"nodes"`
+	NodePods       []PodSummary        `json:"nodePods,omitempty"` // co-located pods on investigation node(s)
+	HPAs           []HPASummary        `json:"hpas"`
+	ConfigRefs     []ResourceRef       `json:"configRefs"`
+	SecretRefs     []ResourceRef       `json:"secretRefs"`
+	PVCRefs        []ResourceRef       `json:"pvcRefs"`
+	// KeyLists holds the key names (never values) of Secrets and ConfigMaps a
+	// container could not start on because a key it names is missing.
+	KeyLists []KeyList `json:"keyLists,omitempty"`
+	// NodeOOMEvents are recent kernel OOM-kill events on the nodes this
+	// namespace's pods run on (OOMKilling from node-problem-detector,
+	// SystemOOM from the kubelet).
+	NodeOOMEvents      []EventRecord              `json:"nodeOOMEvents,omitempty"`
 	Permissions        []PermissionCheck          `json:"permissions"`
 	Warnings           []string                   `json:"warnings"`
 	Metrics            MetricsSummary             `json:"metrics"`

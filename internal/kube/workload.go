@@ -427,6 +427,9 @@ func summarizePod(pod corev1.Pod) model.PodSummary {
 	for _, cond := range pod.Status.Conditions {
 		if cond.Type == corev1.PodScheduled && cond.Status == corev1.ConditionFalse {
 			ps.Unschedulable = strings.TrimSpace(cond.Reason + ": " + cond.Message)
+			if len(pod.Spec.NodeSelector) > 0 {
+				ps.NodeSelector = labels.Set(pod.Spec.NodeSelector).String()
+			}
 		}
 	}
 	ps.Ready = ready
@@ -502,9 +505,15 @@ func containerFromSpec(podName string, cs corev1.ContainerStatus, c corev1.Conta
 	}
 	for _, p := range c.Ports {
 		out.Ports = append(out.Ports, fmt.Sprintf("%d/%s", p.ContainerPort, p.Protocol))
+		if p.Name != "" {
+			out.PortNames = append(out.PortNames, fmt.Sprintf("%s=%d", p.Name, p.ContainerPort))
+		}
 	}
 	out.ReadinessProbe = describeProbe(c.ReadinessProbe)
 	out.LivenessProbe = describeProbe(c.LivenessProbe)
+	if sc := c.SecurityContext; sc != nil && sc.ReadOnlyRootFilesystem != nil {
+		out.ReadOnlyRootFS = *sc.ReadOnlyRootFilesystem
+	}
 	for _, m := range c.VolumeMounts {
 		if strings.HasPrefix(m.Name, "kube-api-access-") {
 			continue
@@ -530,6 +539,12 @@ func containerFromSpec(podName string, cs corev1.ContainerStatus, c corev1.Conta
 		out.LastState = "terminated"
 		out.LastReason = cs.LastTerminationState.Terminated.Reason
 		out.LastExitCode = cs.LastTerminationState.Terminated.ExitCode
+		if r := out.LastReason; r == "StartError" || r == "ContainerCannotRun" {
+			out.LastMessage = cs.LastTerminationState.Terminated.Message
+		}
+		if t := cs.LastTerminationState.Terminated.FinishedAt; !t.IsZero() {
+			out.LastFinishedAt = model.TimestampPtrFrom(&t.Time)
+		}
 	} else if cs.LastTerminationState.Waiting != nil {
 		out.LastState = "waiting"
 		out.LastReason = cs.LastTerminationState.Waiting.Reason
@@ -584,6 +599,11 @@ func (col *Collector) collectServices(ctx context.Context, ns string, selectors 
 		}
 		for _, p := range svc.Spec.Ports {
 			sum.Ports = append(sum.Ports, fmt.Sprintf("%d/%s", p.Port, p.Protocol))
+			target := p.TargetPort.String()
+			if target == "0" || target == "" {
+				target = fmt.Sprint(p.Port)
+			}
+			sum.TargetPorts = append(sum.TargetPorts, target)
 		}
 		out = append(out, sum)
 	}
@@ -601,7 +621,7 @@ const listEndpointSlicesOver = 2
 func (col *Collector) fillEndpointCounts(ctx context.Context, ns string, svcs []model.ServiceSummary) {
 	if len(svcs) <= listEndpointSlicesOver {
 		for i := range svcs {
-			svcs[i].ReadyEndpoints, svcs[i].TotalEndpoints = col.serviceEndpointCounts(ctx, ns, svcs[i].Name)
+			svcs[i].ReadyEndpoints, svcs[i].TotalEndpoints = col.serviceEndpointCounts(ctx, ns, svcs[i].Name, len(svcs[i].Ports) > 0)
 		}
 		return
 	}
@@ -616,29 +636,32 @@ func (col *Collector) fillEndpointCounts(ctx context.Context, ns string, svcs []
 		}
 	}
 	for i := range svcs {
-		svcs[i].ReadyEndpoints, svcs[i].TotalEndpoints = countReadyEndpointSliceAddresses(byService[svcs[i].Name])
+		svcs[i].ReadyEndpoints, svcs[i].TotalEndpoints = countReadyEndpointSliceAddresses(byService[svcs[i].Name], len(svcs[i].Ports) > 0)
 	}
 }
 
-func (col *Collector) serviceEndpointCounts(ctx context.Context, ns, svcName string) (ready, total int) {
+func (col *Collector) serviceEndpointCounts(ctx context.Context, ns, svcName string, wantPorts bool) (ready, total int) {
 	slices, err := col.Client.Clientset.DiscoveryV1().EndpointSlices(ns).List(ctx, metav1.ListOptions{
 		LabelSelector: discoveryv1.LabelServiceName + "=" + svcName,
 	})
 	if err != nil {
 		return 0, 0
 	}
-	return countReadyEndpointSliceAddresses(slices.Items)
+	return countReadyEndpointSliceAddresses(slices.Items, wantPorts)
 }
 
 // countReadyEndpointSliceAddresses counts every endpoint address in total and
 // the ready ones (nil Ready is treated as ready) in ready, so a Service whose
-// pods all fail readiness reads 0/N rather than 0/0.
-func countReadyEndpointSliceAddresses(slices []discoveryv1.EndpointSlice) (ready, total int) {
+// pods all fail readiness reads 0/N rather than 0/0. When the Service has
+// ports (wantPorts), a slice with none means its targetPort resolved on no
+// pod: those addresses receive no traffic, so none of them count as ready.
+func countReadyEndpointSliceAddresses(slices []discoveryv1.EndpointSlice, wantPorts bool) (ready, total int) {
 	for _, sl := range slices {
+		noPort := wantPorts && len(sl.Ports) == 0
 		for _, ep := range sl.Endpoints {
 			n := len(ep.Addresses)
 			total += n
-			if ep.Conditions.Ready == nil || *ep.Conditions.Ready {
+			if !noPort && (ep.Conditions.Ready == nil || *ep.Conditions.Ready) {
 				ready += n
 			}
 		}

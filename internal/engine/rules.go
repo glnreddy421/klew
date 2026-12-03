@@ -61,12 +61,18 @@ func DefaultRules() []Rule {
 		signalRule("metrics", metricsSignals),
 		findingRule("pod-state", podStateFindings),
 		findingRule("liveness-restarts", livenessFindings),
+		findingRule("node-oom-kills", nodeOOMFindings),
 		findingRule("pod-creation-rejected", podCreationFindings),
 		findingRule("job-failed", jobFindings),
 		findingRule("deployment-conditions", deploymentConditionFindings),
 		findingRule("service-no-pods", serviceSelectorFindings),
 		findingRule("service-unready", serviceUnreadyFindings),
 		findingRule("errors-while-ready", errorsWhileReadyFindings),
+		findingRule("unknown-service-host", unknownServiceHostFindings),
+		findingRule("service-target-port", servicePortFindings),
+		findingRule("service-selects-other-workload", serviceOwnerFindings),
+		findingRule("hpa-target-missing", hpaTargetFindings),
+		findingRule("node-packing", nodePackingFindings),
 	}
 	rules = append(rules, workloadRules()...)
 	return append(rules, resourceRules()...)
@@ -143,6 +149,42 @@ const maxProblemFacts = 8
 // maxFactLen caps one fact; event and condition messages can be long.
 const maxFactLen = 500
 
+// HygieneRule reports whether a rule flags resilience hygiene (one replica, no
+// team label, tightly packed nodes) rather than something failing now.
+func HygieneRule(rule string) bool {
+	return rule == "single-replica" || rule == "missing-team-label" || rule == "node-packing"
+}
+
+// UserRule reports whether rule is one of the user's own rules (an extension).
+func UserRule(rule string) bool {
+	_, ok := ActiveRegistry().UserRuleSpecs()[rule]
+	return ok
+}
+
+// AdvisoryRule reports whether rule's findings advise rather than report a
+// failure: built-in hygiene, or a rule the user wrote. At equal severity they
+// never name a problem's state, and MCP results list problems made only of
+// them on healthy workloads apart, as advisories.
+func AdvisoryRule(rule string) bool {
+	return HygieneRule(rule) || UserRule(rule)
+}
+
+// repeatsLogFact reports whether fact quotes a log line that facts already
+// quote apart from timestamps and numbers, e.g. the same error from three
+// failed pods of a Job.
+func repeatsLogFact(facts []string, fact string) bool {
+	if !strings.HasPrefix(fact, model.LogExcerptPrefix) {
+		return false
+	}
+	key := normalizeMsg(strings.TrimPrefix(fact, model.LogExcerptPrefix))
+	for _, f := range facts {
+		if strings.HasPrefix(f, model.LogExcerptPrefix) && normalizeMsg(strings.TrimPrefix(f, model.LogExcerptPrefix)) == key {
+			return true
+		}
+	}
+	return false
+}
+
 // BuildProblems groups findings by the workload that owns each object, worst
 // first. Pod, unready and restart counts cover every pod the workload owns.
 func BuildProblems(b model.EvidenceBundle, findings []model.Finding) []model.Problem {
@@ -153,6 +195,12 @@ func BuildProblems(b model.EvidenceBundle, findings []model.Finding) []model.Pro
 	// severity a finding about the workload itself (a failed Job, a rejected
 	// ReplicaSet) names the state better than one of its pods.
 	stateFromPod := map[int]bool{}
+	stateFromAdvisory := map[int]bool{}
+	advisory := map[string]bool{}
+	for name := range ActiveRegistry().UserRuleSpecs() {
+		advisory[name] = true
+	}
+	isAdvisory := func(rule string) bool { return advisory[rule] || HygieneRule(rule) }
 	for _, f := range findings {
 		key := owners.of(f.Object)
 		i, ok := index[key]
@@ -163,17 +211,27 @@ func BuildProblems(b model.EvidenceBundle, findings []model.Finding) []model.Pro
 			stateFromPod[i] = f.Object.Kind == "Pod"
 		}
 		p := &out[i]
+		same := severityRank(f.Severity) == severityRank(p.Severity)
 		higher := severityRank(f.Severity) > severityRank(p.Severity)
-		sameButOwner := severityRank(f.Severity) == severityRank(p.Severity) && stateFromPod[i] && f.Object.Kind != "Pod"
-		if higher || sameButOwner {
+		// An advisory finding (hygiene, or a user rule) never names the state
+		// of a problem that has a failure finding of the same severity.
+		adv := isAdvisory(f.Rule)
+		sameButOwner := same && stateFromPod[i] && f.Object.Kind != "Pod" && !adv
+		overAdvisory := same && stateFromAdvisory[i] && !adv
+		if !ok {
+			stateFromAdvisory[i] = adv
+		}
+		if higher || sameButOwner || overAdvisory {
 			p.Severity, p.State = f.Severity, f.State
 			stateFromPod[i] = f.Object.Kind == "Pod"
+			stateFromAdvisory[i] = adv
 		}
 		p.Rules = appendUniqueString(p.Rules, f.Rule)
 		for _, fact := range f.Facts {
-			if len(p.Facts) < maxProblemFacts {
-				p.Facts = appendUniqueString(p.Facts, truncateRunes(fact, maxFactLen))
+			if len(p.Facts) >= maxProblemFacts || repeatsLogFact(p.Facts, fact) {
+				continue
 			}
+			p.Facts = appendUniqueString(p.Facts, truncateRunes(fact, maxFactLen))
 		}
 	}
 	for _, pod := range b.Pods {

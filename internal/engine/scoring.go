@@ -94,6 +94,20 @@ func nodeSignals(b model.EvidenceBundle) []model.Signal {
 				ObjectRef: model.ObjectRef{Kind: "Node", Name: n.Name},
 			})
 		}
+		if n.AllocatableCPUM > 0 && pctOf(n.RequestedCPUM, n.AllocatableCPUM) >= packingTightPct {
+			signals = append(signals, model.Signal{
+				ID: "node_cpu_requests_tight", Label: "Node CPU requests tight", Severity: model.SeverityWarning, Strength: "medium",
+				Score: 45, Evidence: fmt.Sprintf("node %s requested %dm of %dm allocatable", n.Name, n.RequestedCPUM, n.AllocatableCPUM),
+				ObjectRef: model.ObjectRef{Kind: "Node", Name: n.Name},
+			})
+		}
+		if n.AllocatableMemMi > 0 && pctOf(n.RequestedMemMi, n.AllocatableMemMi) >= packingTightPct {
+			signals = append(signals, model.Signal{
+				ID: "node_mem_requests_tight", Label: "Node memory requests tight", Severity: model.SeverityWarning, Strength: "medium",
+				Score: 45, Evidence: fmt.Sprintf("node %s requested %dMi of %dMi allocatable", n.Name, n.RequestedMemMi, n.AllocatableMemMi),
+				ObjectRef: model.ObjectRef{Kind: "Node", Name: n.Name},
+			})
+		}
 	}
 	return signals
 }
