@@ -200,6 +200,22 @@ func TestProblemsLivenessRestartsOnReadyPod(t *testing.T) {
 	}
 }
 
+func TestProblemsProbeCannotRunOnReadyPod(t *testing.T) {
+	p := ownedPod("exporter-1", "ReplicaSet", "exporter-aaa", true, model.ContainerStatus{Name: "exporter", State: "running",
+		LivenessProbe: "exec /bin/healthcheck"})
+	b := model.EvidenceBundle{
+		ReplicaSets: []model.ReplicaSetSummary{{Name: "exporter-aaa", DeploymentOwner: "exporter"}},
+		Pods:        []model.PodSummary{p},
+		Events: []model.EventRecord{{Reason: "Unhealthy", InvolvedObject: model.ObjectRef{Kind: "Pod", Name: "exporter-1"},
+			Message: `(combined from similar events): Liveness probe errored and resulted in unknown state: rpc error: code = Unknown desc = failed to exec in container: OCI runtime exec failed: exec failed: unable to start container process: exec: "/bin/healthcheck": stat /bin/healthcheck: no such file or directory`}},
+	}
+	got := problemsFor(b)["Deployment/exporter"]
+	if got.State != "ProbeCannotRun" || got.Unready != 0 {
+		t.Fatalf("exporter problem = %+v", got)
+	}
+	wantFacts(t, got, "liveness probe exec /bin/healthcheck cannot run", `exec: "/bin/healthcheck": stat /bin/healthcheck: no such file or directory`)
+}
+
 func TestProblemsHeadline(t *testing.T) {
 	if got := ProblemsHeadline(nil); got != "" {
 		t.Fatalf("headline for none = %q", got)

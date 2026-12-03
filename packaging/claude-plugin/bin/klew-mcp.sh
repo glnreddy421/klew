@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Start `klew mcp` for the Claude plugin. Claude opened from the Dock or a
 # launcher often has a PATH without Homebrew, so look in the usual install
-# places too. With --check, only report whether klew was found (exit 0 or 1).
+# places too. With --check, only report whether klew was found (exit 0 or 1);
+# with --path, also print where.
 set -u
 
 find_klew() {
@@ -26,10 +27,10 @@ find_klew() {
   return 1
 }
 
-if [[ "${1:-}" == "--check" ]]; then
-  find_klew >/dev/null
-  exit $?
-fi
+case "${1:-}" in
+  --check) find_klew >/dev/null; exit $? ;;
+  --path) find_klew; exit $? ;;
+esac
 
 if ! klew="$(find_klew)"; then
   # stdout carries the MCP protocol, so the reason goes to stderr.

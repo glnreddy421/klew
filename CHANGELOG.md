@@ -4,6 +4,32 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 
 ## [Unreleased]
 
+## [2.2.0] — 2026-12-03
+
+### Investigations
+
+- **Node packing** — each node summary now includes summed pod CPU/memory requests, live usage from metrics-server when available, and pod count. A built-in `node-packing` rule warns when requests fill ≥90% of allocatable, or when requests are high while usage is low (overstated requests).
+- **Problems carry their evidence** — a failed container's problem includes the last error line it logged, its mounts and `readOnlyRootFilesystem`; a missing Secret or ConfigMap key lists the keys that do exist (names only, never values) with the closest match. Assistants can answer from the problem instead of fetching each manifest to confirm it.
+- **Unknown Service host** — a new built-in rule, `unknown-service-host`, reports a container that keeps failing to reach `<name>.<namespace>.svc` when the namespace has no such Service, with the closest Service name (for example `auditlog` vs `audit-log`).
+- **Restart loops caught between restarts** — a container that is Ready right now but has restarted at least 3 times, the last within 15 minutes, is reported as `RestartLoop` with its last exit and liveness probe. Kubernetes stops repeating probe events after a few dozen, so the loop no longer hides when the pod is caught between restarts.
+- **Retries that recover are not failures** — `errors-while-ready` no longer reports a container whose error lines are followed by success on retry (for example `ERROR … retrying` then `job completed after retry`).
+- **Service port and selector checks** — `service-target-port` reports a Service whose `targetPort` no container listens on, including a named `targetPort` (for example `http`) that no container declares, with the ports the pods do declare. Endpoints listed without a port no longer count as ready. `service-selects-other-workload` reports a Service whose selector matches another workload's pods, and a selector that matches only workloads scaled to 0 says so.
+- **HPA target missing** — `hpa-target-missing` reports a HorizontalPodAutoscaler whose scale target does not exist (`TargetNotFound`).
+- **Start errors and refused pods** — a container the runtime cannot start shows the part of the error that names the cause (for example a missing entrypoint). A Job whose pods the API refuses (a quota, a webhook) is reported as `PodCreationRejected` instead of waiting silently. A volume claim that binds only once a pod uses it is no longer reported as stuck.
+- **Probes that cannot run** — a Ready pod whose liveness or readiness probe cannot run at all (for example its exec command is missing from the image) is reported as `ProbeCannotRun`: Kubernetes records the result as unknown, so the probe protects nothing.
+- **Exit 137 and OOM kills explained** — an `OOMKilled` container's problem includes its memory limit and request and notes that sampled memory metrics often miss a short spike. Exit 137 without `OOMKilled` is explained as a SIGKILL from a probe, a slow shutdown, an eviction, another process or an OOM kill the runtime did not attribute.
+- **Node OOM kills** — a new collector reads `OOMKilling` (node-problem-detector) and `SystemOOM` (kubelet) events on the nodes running the namespace's pods, from the last 6 hours. The `node-oom-kills` rule ties a killed process to the pod that runs it, so a worker process killed inside a container that kept running is reported as `ProcessOOMKilled`. This needs `list` on events cluster-wide; without it the collector is skipped.
+- **Advisory findings name no state** — at equal severity, a hygiene finding or a user-defined rule no longer names a problem's state over a built-in failure finding, and the same log line from several pods is quoted once.
+
+### MCP
+
+- **Focused multi-problem results** — when a namespace has several separate problems, `klew_investigate` lists them without a single leading story (hypothesis, causal chain, next checks), drops pattern lists the problems already quote, keeps failing pods to names, and folds hygiene and user-rule findings on healthy workloads into one `advisories` line. On the benchmark namespaces results shrank from about 18k to about 6k characters. Server instructions say each problem's facts are the evidence.
+- **Lighter bulk specs** — `klew_list_resources` with `include_specs` drops fields that rarely explain a problem (UIDs, resource versions, managed defaults, the service-account token volume, default tolerations and termination-message settings), so a whole namespace's specs fit in one call.
+
+### Claude plugin
+
+- **Plugin 2.2.0** — the plugin in the `glnreddy421/klew` marketplace is 2.2.0. It runs the `klew` on your `PATH`, so the checks above arrive once `klew` itself is 2.2.0: `brew upgrade glnreddy421/klew/klew-cli`. At session start the plugin now says so when the installed `klew` is older than the plugin, as it already did when `klew` was missing.
+
 ### Desktop
 
 - **Restart to update** — when a newer release is out, Klew downloads it in the background and the update banner offers **Restart to update**; Settings → About and Help → Check for Updates offer **Update and restart**. Before anything is replaced, Klew checks the download against the release's SHA-256 checksums, checks that the new app is signed by the same Apple Developer ID team as the installed one and passes Gatekeeper's notarization check, and checks its version. A helper then swaps the app once Klew quits and opens the new version, putting the old one back if the swap fails. Klew run from a disk image, from a folder it cannot write to, or from an unsigned build keeps the download and release links instead. The first release with the updater still has to be installed by hand.
@@ -538,6 +564,7 @@ Major release: redesigned **Resources** workbench, shell inspector, terminal wor
 
 - Prior desktop and CLI improvements; see git history and GitHub releases.
 
+[2.2.0]: https://github.com/glnreddy421/klew/releases/tag/v2.2.0
 [2.1.0]: https://github.com/glnreddy421/klew/releases/tag/v2.1.0
 [2.0.0]: https://github.com/glnreddy421/klew/releases/tag/v2.0.0
 [1.1.0]: https://github.com/glnreddy421/klew/releases/tag/v1.1.0

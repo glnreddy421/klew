@@ -253,20 +253,23 @@ type podCounts struct {
 }
 
 type investigateOut struct {
-	InvestigationID   string              `json:"investigation_id"`
-	Context           string              `json:"context"`
-	Namespace         string              `json:"namespace"`
-	Workload          string              `json:"workload,omitempty"`
-	CollectedAt       model.Timestamp     `json:"collected_at"`
-	Status            model.VerdictStatus `json:"status"`
-	Confidence        float64             `json:"confidence"`
-	ConfidenceLabel   string              `json:"confidence_label"`
-	LeadingSignal     string              `json:"leading_signal,omitempty"`
-	LikelyTrigger     string              `json:"likely_trigger,omitempty"`
-	Summary           string              `json:"summary,omitempty"`
-	Headline          string              `json:"headline,omitempty"`
-	Problems          []problemBrief      `json:"problems,omitempty"`
-	ProblemsTotal     int                 `json:"problems_total,omitempty"`
+	InvestigationID string              `json:"investigation_id"`
+	Context         string              `json:"context"`
+	Namespace       string              `json:"namespace"`
+	Workload        string              `json:"workload,omitempty"`
+	CollectedAt     model.Timestamp     `json:"collected_at"`
+	Status          model.VerdictStatus `json:"status"`
+	Confidence      float64             `json:"confidence"`
+	ConfidenceLabel string              `json:"confidence_label"`
+	LeadingSignal   string              `json:"leading_signal,omitempty"`
+	LikelyTrigger   string              `json:"likely_trigger,omitempty"`
+	Summary         string              `json:"summary,omitempty"`
+	Headline        string              `json:"headline,omitempty"`
+	Problems        []problemBrief      `json:"problems,omitempty"`
+	ProblemsTotal   int                 `json:"problems_total,omitempty"`
+	// Advisories lists hygiene findings and the user's own rules on workloads
+	// that are otherwise healthy, one line per rule, apart from the problems.
+	Advisories        []string            `json:"advisories,omitempty"`
 	Hypothesis        string              `json:"hypothesis,omitempty"`
 	HypothesisReasons []string            `json:"hypothesis_reasons,omitempty"`
 	Alternatives      []model.Hypothesis  `json:"alternatives,omitempty"`
@@ -393,8 +396,10 @@ func (sh shaper) summarize(id string, st model.InvestigationState) investigateOu
 	for _, m := range capSlice(st.MatchedObjects, 20) {
 		out.MatchedObjects = append(out.MatchedObjects, refString(m.Ref))
 	}
-	out.ProblemsTotal = len(st.Problems)
-	out.Problems = mapSlice(capSlice(st.Problems, maxProblems), sh.problem)
+	real, advisories := splitAdvisories(st.Problems)
+	out.ProblemsTotal = len(real)
+	out.Problems = mapSlice(capSlice(real, maxProblems), sh.problem)
+	out.Advisories = advisories
 	failing := failingPods(st.Snapshot.Pods)
 	out.FailingPodsTotal = len(failing)
 	out.FailingPods = mapSlice(capSlice(failing, 10), sh.pod)
@@ -416,9 +421,90 @@ func (sh shaper) summarize(id string, st model.InvestigationState) investigateOu
 			out.NotCollected = append(out.NotCollected, c)
 		}
 	}
-	out.Warnings = briefWarnings(v.MissingDataWarnings, st.Warnings)
+	out.Warnings = briefWarnings(quietWarnings(v.MissingDataWarnings), quietWarnings(st.Warnings))
 	if st.Query != "" && len(st.MatchedObjects) == 0 && st.Snapshot.Target == nil {
 		out.Warnings = append(out.Warnings, clean(fmt.Sprintf("No objects matched %q in %s; the verdict covers the namespace.", st.Query, sum.Namespace)))
+	}
+	if len(real) >= 2 {
+		sh.focusOnProblems(&out, len(real), len(advisories))
+	}
+	return out
+}
+
+// focusOnProblems trims a result whose namespace has several separate
+// problems. Each problem already carries its cause and evidence; the verdict's
+// single-incident story (hypothesis, alternatives, causal chain, next checks)
+// would point at one of them, or at a healthy workload, and the full pod,
+// incident and pattern lists repeat the problems. All of it stays available
+// through klew_investigation_details.
+func (sh shaper) focusOnProblems(out *investigateOut, problems, advisories int) {
+	out.Headline = fmt.Sprintf("%d separate problems; each entry in problems has its cause and evidence", problems)
+	if advisories > 0 {
+		out.Headline += "; advisories lists hygiene findings and the user's own rules on otherwise healthy workloads"
+	}
+	out.Hypothesis, out.HypothesisReasons, out.Alternatives = "", nil, nil
+	out.CausalChain, out.NextChecks, out.Incidents = nil, nil, nil
+	out.LeadingSignal, out.LikelyTrigger = "", ""
+	out.Signals = nil
+	// Pod names stay (for klew_pod_logs); container detail is in the problems.
+	for i := range out.FailingPods {
+		out.FailingPods[i].Containers = nil
+		out.FailingPods[i].Node = ""
+		var zero model.Timestamp
+		out.FailingPods[i].CreatedAt = zero
+	}
+	// The log lines that matter are quoted in their problems; the namespace's
+	// loudest patterns often come from healthy pods (retries that succeed).
+	out.LogPatterns, out.EventPatterns = nil, nil
+}
+
+// splitAdvisories separates problems made only of the user's own rules at
+// warning or lower, on workloads with no unready pods, and lists them as one
+// line per rule, e.g. "single-replica: archiver, gateway".
+func splitAdvisories(problems []model.Problem) ([]model.Problem, []string) {
+	var real []model.Problem
+	byRule := map[string][]string{}
+	var order []string
+	for _, p := range problems {
+		advisory := len(p.Rules) > 0 && p.Unready == 0 &&
+			(p.Severity == model.SeverityWarning || p.Severity == model.SeverityInfo)
+		for _, r := range p.Rules {
+			if !engine.AdvisoryRule(r) {
+				advisory = false
+			}
+		}
+		if !advisory {
+			real = append(real, p)
+			continue
+		}
+		name := p.Object
+		if i := strings.Index(name, "/"); i >= 0 {
+			name = name[i+1:]
+		}
+		for _, r := range p.Rules {
+			if _, seen := byRule[r]; !seen {
+				order = append(order, r)
+			}
+			byRule[r] = append(byRule[r], name)
+		}
+	}
+	var lines []string
+	for _, r := range order {
+		lines = append(lines, r+": "+strings.Join(capSlice(byRule[r], 15), ", "))
+	}
+	return real, lines
+}
+
+// quietWarnings drops collection notes that say nothing about the answer:
+// logs of containers that have not started, and optional collectors whose
+// resource is not installed.
+func quietWarnings(ws []string) []string {
+	var out []string
+	for _, w := range ws {
+		if strings.Contains(w, "is waiting to start") || strings.Contains(w, "is not installed in this cluster") {
+			continue
+		}
+		out = append(out, w)
 	}
 	return out
 }

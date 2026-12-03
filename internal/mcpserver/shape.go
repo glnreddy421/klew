@@ -49,7 +49,7 @@ type podBrief struct {
 	CreatedAt model.Timestamp `json:"created_at,omitempty"`
 	// Unschedulable is the scheduler's reason when the pod cannot be placed.
 	Unschedulable string           `json:"unschedulable,omitempty"`
-	Containers    []containerBrief `json:"containers"`
+	Containers    []containerBrief `json:"containers,omitempty"`
 }
 
 type signalBrief struct {

@@ -96,6 +96,8 @@ type ResourceListOptions struct {
 // ResourceList is the first page of a list.
 type ResourceList struct {
 	Entities []model.CatalogEntity
+	// Objects are the listed objects as read, in the same order as Entities.
+	Objects []unstructured.Unstructured
 	// More is true when the API has items beyond this page.
 	More bool
 	// Remaining is the API's estimate of items left, when it gives one.
@@ -128,6 +130,7 @@ func ListResources(ctx context.Context, client *Client, r DiscoveredResource, op
 	for _, item := range ul.Items {
 		out.Entities = append(out.Entities, catalogEntityFor(item, id, r.Resource, endpoints))
 	}
+	out.Objects = ul.Items
 	if r.Resource == "pods" && r.Group == "" && len(out.Entities) > 0 {
 		enrichListedPodMetrics(ctx, client, out.Entities, ns)
 	}

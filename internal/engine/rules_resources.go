@@ -155,6 +155,11 @@ func claimFindings(b model.EvidenceBundle) []model.Finding {
 		if phase == "" || phase == "Bound" {
 			continue
 		}
+		// A claim that binds only once a pod uses it, and that no pod uses,
+		// is waiting as designed.
+		if phase == "Pending" && waitsForConsumer(b, objName(pvc)) && !claimInUse(b, objName(pvc)) {
+			continue
+		}
 		f := model.Finding{Object: objRef(pvc, "PersistentVolumeClaim"), Severity: model.SeverityHigh, State: "ClaimPending"}
 		if phase == "Lost" {
 			f.Severity, f.State = model.SeverityCritical, "ClaimLost"
@@ -180,6 +185,22 @@ func claimFindings(b model.EvidenceBundle) []model.Finding {
 		out = append(out, f)
 	}
 	return out
+}
+
+func waitsForConsumer(b model.EvidenceBundle, claim string) bool {
+	msg := newestEventMessage(b, "PersistentVolumeClaim", claim)
+	return strings.Contains(msg, "WaitForFirstConsumer") || strings.Contains(msg, "waiting for first consumer")
+}
+
+func claimInUse(b model.EvidenceBundle, claim string) bool {
+	for _, p := range b.Pods {
+		for _, c := range p.PVCRefs {
+			if c == claim {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func defaultStorageClass(classes []map[string]any) string {

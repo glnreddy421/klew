@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/glnreddy421/klew/v2/internal/model"
@@ -20,7 +21,16 @@ const (
 	// container that has since recovered is not reported.
 	recentErrorLines = 10
 	maxLogExcerpt    = 200
+	// recoveredShare: when at least this share of error lines is followed by
+	// a line saying the work then succeeded, the errors are retries that
+	// recover, not a silent failure.
+	recoveredShare = 0.8
 )
+
+// recoveryRe matches a line reporting that work succeeded after an error,
+// e.g. "job 42 completed after retry", "purge completed after backoff" or
+// "retry 1/3 succeeded".
+var recoveryRe = regexp.MustCompile(`(?i)\b(completed|succeeded|success(ful)?|recovered|ok|done)\b.*\b(after|on)\b.*\b(retr\w*|back ?off|backing off|attempts?|wait(ing)?)\b|\bretr\w*\b.*\b(succeeded|success(ful)?|recovered|ok)\b`)
 
 func errorsWhileReadyFindings(b model.EvidenceBundle) []model.Finding {
 	pods := make(map[string]model.PodSummary, len(b.Pods))
@@ -50,7 +60,7 @@ func erroringContainer(p model.PodSummary, lr model.LogRecord) (model.Finding, b
 			lines = append(lines, l)
 		}
 	}
-	errs, last := 0, -1
+	errs, last, recovered := 0, -1, 0
 	counts := map[string]int{}
 	latest := map[string]string{}
 	for i, l := range lines {
@@ -58,6 +68,11 @@ func erroringContainer(p model.PodSummary, lr model.LogRecord) (model.Finding, b
 		case model.SeverityHigh, model.SeverityCritical:
 		default:
 			continue
+		}
+		// An error whose next line (or the error itself) reports success on
+		// retry did no harm.
+		if recoveryRe.MatchString(l) || (i+1 < len(lines) && recoveryRe.MatchString(lines[i+1])) {
+			recovered++
 		}
 		errs++
 		last = i
@@ -67,6 +82,9 @@ func erroringContainer(p model.PodSummary, lr model.LogRecord) (model.Finding, b
 	}
 	share := float64(errs) / float64(max(len(lines), 1))
 	if errs < minErrorLines || share < minErrorShare || last < len(lines)-recentErrorLines {
+		return model.Finding{}, false
+	}
+	if float64(recovered) >= recoveredShare*float64(errs) {
 		return model.Finding{}, false
 	}
 	top := ""
