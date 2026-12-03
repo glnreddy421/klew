@@ -433,7 +433,8 @@ func (sh shaper) summarize(id string, st model.InvestigationState) investigateOu
 
 // focusOnProblems trims a result whose namespace has several separate
 // problems. Each problem already carries its cause and evidence; the verdict's
-// single-incident story (hypothesis, alternatives, causal chain, next checks)
+// single-incident story (summary, hypothesis, alternatives, causal chain, next
+// checks, suggested actions)
 // would point at one of them, or at a healthy workload, and the full pod,
 // incident and pattern lists repeat the problems. All of it stays available
 // through klew_investigation_details.
@@ -442,6 +443,8 @@ func (sh shaper) focusOnProblems(out *investigateOut, problems, advisories int) 
 	if advisories > 0 {
 		out.Headline += "; advisories lists hygiene findings and the user's own rules on otherwise healthy workloads"
 	}
+	// The summary and suggested actions follow the strongest problem only.
+	out.Summary, out.SuggestedActions = "", nil
 	out.Hypothesis, out.HypothesisReasons, out.Alternatives = "", nil, nil
 	out.CausalChain, out.NextChecks, out.Incidents = nil, nil, nil
 	out.LeadingSignal, out.LikelyTrigger = "", ""

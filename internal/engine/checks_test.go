@@ -162,3 +162,22 @@ func TestFailingPodPrefersCrashLoop(t *testing.T) {
 		t.Fatalf("failingPod=%q want broken-b2", pod)
 	}
 }
+
+// An OOM fix belongs to the container that was OOMKilled, even when another
+// pod restarts far more (bookings: availability killed by its own supervisor
+// next to quote-engine killed at its memory limit).
+func TestOOMFixTargetsTheOOMKilledContainer(t *testing.T) {
+	b := shopBundle()
+	b.Pods[2].Containers[0].RestartCount = 300
+	b.Pods[2].Containers[0].LastReason = "Error"
+	b.Pods[2].Containers[0].LastExitCode = 137
+	b.Pods[2].Containers[0].LimitsMem = "32Mi"
+	got := strings.Join(fixActionsFor("OOMKilled", b), "\n")
+	want := "kubectl -n shop set resources deployment/api -c api --limits=memory=128Mi"
+	if !strings.Contains(got, want) {
+		t.Fatalf("fix actions = %q, want %q", got, want)
+	}
+	if strings.Contains(got, "checkout") {
+		t.Fatalf("OOM fix aimed at the crash-looping checkout: %q", got)
+	}
+}

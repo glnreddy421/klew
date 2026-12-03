@@ -8,6 +8,40 @@ import (
 	"github.com/glnreddy421/klew/v2/internal/model"
 )
 
+// failingPodFor is failingPod for a fix that only makes sense for one kind of
+// failure: an OOM fix targets a container that was OOMKilled, an image fix one
+// that cannot pull its image, even when another pod in the namespace restarts
+// more. Other categories, and no match, fall back to failingPod.
+func failingPodFor(b model.EvidenceBundle, cat string) (pod, container string) {
+	var want []string
+	switch cat {
+	case "OOMKilled":
+		want = []string{"oom"}
+	case "ImagePullBackOff":
+		want = []string{"imagepull", "errimage"}
+	default:
+		return failingPod(b)
+	}
+	best := -1
+	for _, p := range b.Pods {
+		for _, c := range p.Containers {
+			reason := strings.ToLower(c.Reason + " " + c.LastReason + " " + c.State)
+			matched := false
+			for _, w := range want {
+				matched = matched || strings.Contains(reason, w)
+			}
+			if matched && int(c.RestartCount) > best {
+				best = int(c.RestartCount)
+				pod, container = p.Name, c.Name
+			}
+		}
+	}
+	if pod == "" {
+		return failingPod(b)
+	}
+	return pod, container
+}
+
 // failingPod picks the pod/container most likely responsible for the incident.
 // Only unready or restarting pods qualify; with none, it returns empty names.
 func failingPod(b model.EvidenceBundle) (pod, container string) {
@@ -253,7 +287,7 @@ func fixActionsFor(cat string, b model.EvidenceBundle) []string {
 	var out []string
 	add := func(s string) { out = appendUniqueCheck(out, s) }
 
-	pod, container := failingPod(b)
+	pod, container := failingPodFor(b, cat)
 	kind, name := failingWorkload(b, pod)
 	if cat == "Dependency failure" {
 		add("Restore reachability of the dependency that is timing out, then restart the affected pods")
