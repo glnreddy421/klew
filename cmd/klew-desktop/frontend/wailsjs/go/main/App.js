@@ -10,6 +10,10 @@ export function CheckForUpdate() {
   return window['go']['main']['App']['CheckForUpdate']();
 }
 
+export function CheckPlacement() {
+  return window['go']['main']['App']['CheckPlacement']();
+}
+
 export function ClearEventHistory() {
   return window['go']['main']['App']['ClearEventHistory']();
 }
@@ -130,8 +134,16 @@ export function MCPSetupInfo() {
   return window['go']['main']['App']['MCPSetupInfo']();
 }
 
+export function MoveToApplications() {
+  return window['go']['main']['App']['MoveToApplications']();
+}
+
 export function OpenExtensionsFolder(arg1) {
   return window['go']['main']['App']['OpenExtensionsFolder'](arg1);
+}
+
+export function OpenInstalledCopy() {
+  return window['go']['main']['App']['OpenInstalledCopy']();
 }
 
 export function OpenKubeconfigDir() {

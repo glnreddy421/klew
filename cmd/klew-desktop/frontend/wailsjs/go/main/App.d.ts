@@ -14,6 +14,8 @@ export function AddExtensionFile():Promise<main.ExtensionsView>;
 
 export function CheckForUpdate():Promise<update.Result>;
 
+export function CheckPlacement():Promise<update.Placement>;
+
 export function ClearEventHistory():Promise<main.EventHistorySettings>;
 
 export function CloseTerminal(arg1:string):Promise<void>;
@@ -74,7 +76,11 @@ export function LogStreamStatus(arg1:string):Promise<logstream.Status>;
 
 export function MCPSetupInfo():Promise<main.MCPSetupInfo>;
 
+export function MoveToApplications():Promise<string>;
+
 export function OpenExtensionsFolder(arg1:string):Promise<void>;
+
+export function OpenInstalledCopy():Promise<string>;
 
 export function OpenKubeconfigDir():Promise<void>;
 

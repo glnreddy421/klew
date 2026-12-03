@@ -88,3 +88,15 @@ func TestNoLogSamplesDropsLogExcerptsFromProblems(t *testing.T) {
 		t.Errorf("with -no-log-samples, facts = %q, want only the count", got)
 	}
 }
+
+func TestSeveralProblemsDropTheSingleIncidentStory(t *testing.T) {
+	out := investigateOut{
+		Summary:          "availability OOMKilled",
+		Hypothesis:       "memory limit too low",
+		SuggestedActions: []string{"kubectl -n bookings set resources deployment/availability --limits=memory=64Mi"},
+	}
+	shaper{}.focusOnProblems(&out, 3, 0)
+	if out.Summary != "" || out.Hypothesis != "" || out.SuggestedActions != nil {
+		t.Fatalf("single-incident story kept: %+v", out)
+	}
+}

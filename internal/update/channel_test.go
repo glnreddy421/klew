@@ -10,6 +10,8 @@ func TestDetectChannelFromPath(t *testing.T) {
 		{"/opt/homebrew/Caskroom/klew/2.0.0/Klew.app/Contents/MacOS/Klew", ChannelHomebrew},
 		{"/usr/local/Caskroom/klew/2.0.0/Klew.app/Contents/MacOS/Klew", ChannelHomebrew},
 		{"/Applications/Klew.app/Contents/MacOS/Klew", ChannelDirect},
+		// macOS names a second download "Klew 2.app".
+		{"/Users/me/Downloads/Klew 2.app/Contents/MacOS/Klew", ChannelDirect},
 		{"/tmp/klew-dev/klew", ChannelUnknown},
 	}
 	for _, tc := range cases {

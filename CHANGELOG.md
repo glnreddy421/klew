@@ -4,6 +4,18 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 
 ## [Unreleased]
 
+## [2.2.1] — 2026-12-03
+
+### Investigations
+
+- **Suggested fix targets the failing container** — an OOMKilled or image-pull fix now names the container that has that problem, not the one with the most restarts.
+- **Several problems, no single story** — when a namespace has several problems, the MCP result also drops the summary and suggested actions, which only described the strongest one. Each problem keeps its own evidence.
+
+### Desktop
+
+- **Move to Applications** — Klew opened from Downloads, the Desktop or a disk image runs from a temporary copy macOS makes, cannot update itself, and every manual update left another copy behind (`Klew 2.app`). Klew now says so and offers **Move to Applications**: it copies itself there (an older copy goes to the Trash, only if it is signed by the same Apple team), moves the copy it ran from to the Trash and reopens from Applications. When Applications already has this version or newer it offers to open that one, and when Homebrew manages it, it gives the `brew upgrade --cask klew` command. Help → Check for Updates offers the move first instead of another download.
+- **Upgrading from 2.1.0** — 2.1.0's **Download** button opens the release zip in your browser, so the new version lands in Downloads. Quit Klew, then run `brew upgrade --cask klew`, or drag the new Klew into Applications and replace the old one. A copy downloaded as `Klew 2.app` is now recognised as a direct download.
+
 ## [2.2.0] — 2026-12-03
 
 ### Investigations
@@ -564,6 +576,7 @@ Major release: redesigned **Resources** workbench, shell inspector, terminal wor
 
 - Prior desktop and CLI improvements; see git history and GitHub releases.
 
+[2.2.1]: https://github.com/glnreddy421/klew/releases/tag/v2.2.1
 [2.2.0]: https://github.com/glnreddy421/klew/releases/tag/v2.2.0
 [2.1.0]: https://github.com/glnreddy421/klew/releases/tag/v2.1.0
 [2.0.0]: https://github.com/glnreddy421/klew/releases/tag/v2.0.0
