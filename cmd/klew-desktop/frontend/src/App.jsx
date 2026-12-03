@@ -80,7 +80,9 @@ import { InvestigateBar, InvestigationTabs, MODE_INVESTIGATE, MODE_WATCH } from 
 import { MainContent } from './views/MainContent'
 import { ClusterConnectionBanner } from './components/shell/ClusterConnectionBanner'
 import { UpdateAvailableBanner } from './components/shell/UpdateAvailableBanner'
+import { PlacementBanner } from './components/shell/PlacementBanner'
 import { useAppUpdateCheck } from './hooks/useAppUpdateCheck'
+import { usePlacementCheck } from './hooks/usePlacementCheck'
 import { usePreferredContextBootstrap } from './hooks/usePreferredContextBootstrap'
 import {
   deriveMatchRows,
@@ -174,6 +176,8 @@ export default function App() {
   const { themeId, resolvedTheme, setTheme } = useTheme()
   const { prefs, setPreferences, reloadPreferences } = usePreferences()
   const updatePrompt = useAppUpdateCheck(prefs.dismissedUpdateVersion)
+  const placement = usePlacementCheck()
+  const [placementDismissed, setPlacementDismissed] = useState(false)
   const [contextUserPicked, setContextUserPicked] = useState(false)
   const [investigationScope, setInvestigationScope] = useState(() => singleBrowseScope(''))
   const [browseScope, setBrowseScope] = useState(() => allBrowseScope())
@@ -1427,8 +1431,13 @@ export default function App() {
         onOpenProxySettings={openProxySettings}
         reconnectBusy={reconnectBusy}
       />
+      {!placementDismissed && (
+        <PlacementBanner placement={placement} onDismiss={() => setPlacementDismissed(true)} />
+      )}
+      {/* A misplaced copy cannot update itself, and Download would only add
+          another copy to Downloads: moving it comes first. */}
       <UpdateAvailableBanner
-        result={updatePrompt}
+        result={placement ? null : updatePrompt}
         onDismiss={(version) => setPreferences({ dismissedUpdateVersion: version || '' })}
       />
       <MainContent

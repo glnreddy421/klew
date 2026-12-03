@@ -2158,6 +2158,8 @@ export namespace model {
 	    lastState?: string;
 	    lastReason?: string;
 	    lastExitCode?: number;
+	    lastMessage?: string;
+	    lastFinishedAt?: string;
 	    requestsCPU?: string;
 	    requestsMem?: string;
 	    limitsCPU?: string;
@@ -2165,9 +2167,11 @@ export namespace model {
 	    command?: string[];
 	    args?: string[];
 	    ports?: string[];
+	    portNames?: string[];
 	    readinessProbe?: string;
 	    livenessProbe?: string;
 	    mounts?: string[];
+	    readOnlyRootFS?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ContainerStatus(source);
@@ -2190,6 +2194,8 @@ export namespace model {
 	        this.lastState = source["lastState"];
 	        this.lastReason = source["lastReason"];
 	        this.lastExitCode = source["lastExitCode"];
+	        this.lastMessage = source["lastMessage"];
+	        this.lastFinishedAt = source["lastFinishedAt"];
 	        this.requestsCPU = source["requestsCPU"];
 	        this.requestsMem = source["requestsMem"];
 	        this.limitsCPU = source["limitsCPU"];
@@ -2197,9 +2203,11 @@ export namespace model {
 	        this.command = source["command"];
 	        this.args = source["args"];
 	        this.ports = source["ports"];
+	        this.portNames = source["portNames"];
 	        this.readinessProbe = source["readinessProbe"];
 	        this.livenessProbe = source["livenessProbe"];
 	        this.mounts = source["mounts"];
+	        this.readOnlyRootFS = source["readOnlyRootFS"];
 	    }
 	}
 	export class TimeRange {
@@ -2608,6 +2616,24 @@ export namespace model {
 	        this.error = source["error"];
 	    }
 	}
+	export class KeyList {
+	    kind: string;
+	    name: string;
+	    namespace: string;
+	    keys: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new KeyList(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.namespace = source["namespace"];
+	        this.keys = source["keys"];
+	    }
+	}
 	export class ResourceRef {
 	    kind: string;
 	    name: string;
@@ -2667,6 +2693,12 @@ export namespace model {
 	    allocatableMemMi?: number;
 	    capacityCpuMillicores?: number;
 	    capacityMemMi?: number;
+	    requestedCpuMillicores?: number;
+	    requestedMemMi?: number;
+	    usageCpuMillicores?: number;
+	    usageMemMi?: number;
+	    usageKnown?: boolean;
+	    podCount?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new NodeSummary(source);
@@ -2686,6 +2718,12 @@ export namespace model {
 	        this.allocatableMemMi = source["allocatableMemMi"];
 	        this.capacityCpuMillicores = source["capacityCpuMillicores"];
 	        this.capacityMemMi = source["capacityMemMi"];
+	        this.requestedCpuMillicores = source["requestedCpuMillicores"];
+	        this.requestedMemMi = source["requestedMemMi"];
+	        this.usageCpuMillicores = source["usageCpuMillicores"];
+	        this.usageMemMi = source["usageMemMi"];
+	        this.usageKnown = source["usageKnown"];
+	        this.podCount = source["podCount"];
 	    }
 	}
 	export class LogRecord {
@@ -2739,6 +2777,7 @@ export namespace model {
 	    readyEndpoints: number;
 	    totalEndpoints: number;
 	    ports?: string[];
+	    targetPorts?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new ServiceSummary(source);
@@ -2754,6 +2793,7 @@ export namespace model {
 	        this.readyEndpoints = source["readyEndpoints"];
 	        this.totalEndpoints = source["totalEndpoints"];
 	        this.ports = source["ports"];
+	        this.targetPorts = source["targetPorts"];
 	    }
 	}
 	export class JobSummary {
@@ -2828,6 +2868,7 @@ export namespace model {
 	    pvcRefs?: string[];
 	    relatedCRDKinds?: string[];
 	    unschedulable?: string;
+	    nodeSelector?: string;
 	    serviceAccount?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -2853,6 +2894,7 @@ export namespace model {
 	        this.pvcRefs = source["pvcRefs"];
 	        this.relatedCRDKinds = source["relatedCRDKinds"];
 	        this.unschedulable = source["unschedulable"];
+	        this.nodeSelector = source["nodeSelector"];
 	        this.serviceAccount = source["serviceAccount"];
 	    }
 	
@@ -3007,6 +3049,8 @@ export namespace model {
 	    configRefs: ResourceRef[];
 	    secretRefs: ResourceRef[];
 	    pvcRefs: ResourceRef[];
+	    keyLists?: KeyList[];
+	    nodeOOMEvents?: EventRecord[];
 	    permissions: PermissionCheck[];
 	    warnings: string[];
 	    metrics: MetricsSummary;
@@ -3042,6 +3086,8 @@ export namespace model {
 	        this.configRefs = this.convertValues(source["configRefs"], ResourceRef);
 	        this.secretRefs = this.convertValues(source["secretRefs"], ResourceRef);
 	        this.pvcRefs = this.convertValues(source["pvcRefs"], ResourceRef);
+	        this.keyLists = this.convertValues(source["keyLists"], KeyList);
+	        this.nodeOOMEvents = this.convertValues(source["nodeOOMEvents"], EventRecord);
 	        this.permissions = this.convertValues(source["permissions"], PermissionCheck);
 	        this.warnings = source["warnings"];
 	        this.metrics = this.convertValues(source["metrics"], MetricsSummary);
@@ -3849,6 +3895,7 @@ export namespace model {
 	}
 	
 	
+	
 	export class ResourceCount {
 	    state: string;
 	    count?: number;
@@ -4362,6 +4409,36 @@ export namespace render {
 
 export namespace update {
 	
+	export class Placement {
+	    misplaced: boolean;
+	    where?: string;
+	    source?: string;
+	    original?: string;
+	    target?: string;
+	    version?: string;
+	    installedVersion?: string;
+	    action?: string;
+	    brewCommand?: string;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Placement(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.misplaced = source["misplaced"];
+	        this.where = source["where"];
+	        this.source = source["source"];
+	        this.original = source["original"];
+	        this.target = source["target"];
+	        this.version = source["version"];
+	        this.installedVersion = source["installedVersion"];
+	        this.action = source["action"];
+	        this.brewCommand = source["brewCommand"];
+	        this.note = source["note"];
+	    }
+	}
 	export class Result {
 	    currentVersion: string;
 	    latestVersion: string;

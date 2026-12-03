@@ -27,7 +27,8 @@ func channelFromPath(path string) string {
 		return ChannelHomebrew
 	case strings.Contains(path, "/homebrew/") && strings.Contains(path, "/klew"):
 		return ChannelHomebrew
-	case strings.HasSuffix(path, "/klew.app/contents/macos/klew"):
+	// Any name: macOS calls a second download "Klew 2.app".
+	case strings.HasSuffix(path, ".app/contents/macos/klew"):
 		return ChannelDirect
 	default:
 		return ChannelUnknown

@@ -97,6 +97,24 @@ func (a *App) checkForUpdateDialog() {
 		return
 	}
 
+	if p := a.CheckPlacement(); p.Misplaced && p.Action == update.PlaceMove {
+		// Downloading would only add another copy next to this one.
+		choice, err := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{
+			Type:          runtime.InfoDialog,
+			Title:         "Update available",
+			Message:       msg + "\n\nKlew is running from " + p.Where + ", so it can't update itself. Move it to Applications first; then it updates in place.",
+			Buttons:       []string{"Move to Applications", "Later"},
+			DefaultButton: "Move to Applications",
+			CancelButton:  "Later",
+		})
+		if err == nil && choice == "Move to Applications" {
+			if msg := a.MoveToApplications(); msg != "" {
+				a.errorDialog("Could not move Klew", msg)
+			}
+		}
+		return
+	}
+
 	if res.CanSelfUpdate {
 		choice, err := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{
 			Type:          runtime.InfoDialog,
