@@ -7,7 +7,7 @@ toolchain go1.26.11
 require (
 	cel.dev/cel-go v0.33.4
 	github.com/creack/pty v1.1.24
-	github.com/google/jsonschema-go v0.4.3
+	github.com/google/jsonschema-go v0.4.4
 	github.com/google/uuid v1.6.0
 	github.com/kloudmate/drain3 v0.0.0-20260304082619-bc42b50af108
 	github.com/modelcontextprotocol/go-sdk v1.8.0
