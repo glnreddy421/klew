@@ -20,11 +20,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Runs on Linux: macOS runners are often unavailable and linting does not
+  # need one. CGO_ENABLED=0 lets the desktop packages type-check without the
+  # GTK and WebKit headers; macOS-only cgo files are not linted here.
   lint:
     name: Go lint (new issues)
     if: github.event_name == 'pull_request'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

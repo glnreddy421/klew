@@ -20,10 +20,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Runs on Linux: macOS runners are often unavailable, and the scan does not
+  # need one. CGO_ENABLED=0 lets the desktop packages load without the GTK and
+  # WebKit headers. macOS-only cgo files are not scanned here; Trivy and
+  # Dependabot still check every module the app requires.
   govulncheck:
     name: govulncheck
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -76,7 +82,7 @@ jobs:
       - name: Upload to code scanning
         # Forked PRs get a read-only token and cannot upload.
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy.sarif
           category: trivy
