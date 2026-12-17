@@ -2,18 +2,20 @@
   <img src="docs/assets/klew-logo.png" alt="Klew" width="150">
 </p>
 
-[![Release](https://img.shields.io/github/v/release/glnreddy421/klew?label=release)](https://github.com/glnreddy421/klew/releases/latest)
-[![Tests](https://github.com/glnreddy421/klew/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/glnreddy421/klew/actions/workflows/tests.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fglnreddy421%2Fklew%2Fbadges%2Fcoverage.json)](https://github.com/glnreddy421/klew/actions/workflows/tests.yml)
-[![Go](https://img.shields.io/github/go-mod/go-version/glnreddy421/klew)](go.mod)
-[![License](https://img.shields.io/github/license/glnreddy421/klew)](LICENSE)
-[![SCA](https://github.com/glnreddy421/klew/actions/workflows/sca.yml/badge.svg?branch=main)](https://github.com/glnreddy421/klew/actions/workflows/sca.yml)
-[![SAST](https://github.com/glnreddy421/klew/actions/workflows/sast.yml/badge.svg?branch=main)](https://github.com/glnreddy421/klew/actions/workflows/sast.yml)
-[![CodeQL](https://github.com/glnreddy421/klew/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/glnreddy421/klew/actions/workflows/github-code-scanning/codeql)
-[![SBOM: SPDX](https://img.shields.io/badge/SBOM-SPDX-blue)](SECURITY.md#supply-chain)
-[![Provenance: Sigstore](https://img.shields.io/badge/provenance-Sigstore%20signed-blue)](SECURITY.md#supply-chain)
+<h1 align="center">Your cluster, explained.</h1>
 
-**Live Kubernetes incident investigation: a macOS app, a CLI, and an MCP server on one read-only engine.**
+<p align="center"><b>See what's broken in Kubernetes and why, in a desktop app, a CLI, or your AI agent. All read-only.</b></p>
+
+<p align="center">
+  <a href="https://github.com/glnreddy421/klew/releases/latest"><img src="https://img.shields.io/github/v/release/glnreddy421/klew?label=release&color=brightgreen" alt="Release"></a>
+  <a href="https://github.com/glnreddy421/klew/actions/workflows/tests.yml"><img src="https://github.com/glnreddy421/klew/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/glnreddy421/klew/actions/workflows/sca.yml"><img src="https://github.com/glnreddy421/klew/actions/workflows/sca.yml/badge.svg?branch=main" alt="SCA"></a>
+  <a href="https://github.com/glnreddy421/klew/actions/workflows/sast.yml"><img src="https://github.com/glnreddy421/klew/actions/workflows/sast.yml/badge.svg?branch=main" alt="SAST"></a>
+  <a href="https://github.com/glnreddy421/klew/actions/workflows/github-code-scanning/codeql"><img src="https://github.com/glnreddy421/klew/actions/workflows/github-code-scanning/codeql/badge.svg" alt="CodeQL"></a>
+  <a href="SECURITY.md#supply-chain"><img src="https://img.shields.io/badge/SBOM-SPDX-brightgreen" alt="SBOM: SPDX"></a>
+  <a href="SECURITY.md#supply-chain"><img src="https://img.shields.io/badge/provenance-Sigstore%20signed-brightgreen" alt="Provenance: Sigstore"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/glnreddy421/klew?color=brightgreen" alt="License"></a>
+</p>
 
 When something breaks in a cluster you need three answers fast: **what failed**, **why**, and **what else is affected**. Klew discovers the related objects, watches live state, events, and logs, correlates them, and keeps one investigation up to date as the cluster changes — instead of a dozen `kubectl` commands across terminal tabs.
 
