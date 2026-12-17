@@ -1,0 +1,5 @@
+# CodeRabbit review settings.
+# PR descriptions stay as the author wrote them (see AGENTS.md); review
+# findings still arrive as review comments.
+reviews:
+  high_level_summary: false

@@ -22,7 +22,8 @@ concurrency:
 jobs:
   # Runs on Linux: macOS runners are often unavailable and linting does not
   # need one. CGO_ENABLED=0 lets the desktop packages type-check without the
-  # GTK and WebKit headers; macOS-only cgo files are not linted here.
+  # GTK and WebKit headers. A second step lints the macOS build without the
+  # cgo desktop package.
   lint:
     name: Go lint (new issues)
     if: github.event_name == 'pull_request'
@@ -53,6 +54,16 @@ jobs:
           # only-new-issues fetches the PR diff from the API, which fails over
           # 20,000 lines and then reports every existing finding.
           args: --new-from-merge-base=origin/${{ github.base_ref }}
+
+      # Lint the macOS build as well, so macOS-only pure-Go files are checked.
+      # The desktop package needs cgo on macOS and is left out.
+      - name: Go lint, macOS build
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        env:
+          GOOS: darwin
+        with:
+          version: v2.15.0
+          args: --new-from-merge-base=origin/${{ github.base_ref }} ./cmd/klew/... ./cmd/klew-stress/... ./internal/...
 
   workflows:
     name: Workflow and script lint
