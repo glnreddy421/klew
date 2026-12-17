@@ -299,6 +299,20 @@ type MetricsSummary struct {
 	MemLimitMi   int64  `json:"memLimitMi"`
 	MemUsageMi   int64  `json:"memUsageMi"`
 	Note         string `json:"note,omitempty"`
+	// Containers is each container's usage from metrics-server, for rules.
+	// It is left out of results to keep them compact.
+	Containers []ContainerUsage `json:"-"`
+}
+
+// ContainerUsage is one container's usage as metrics-server reports it: an
+// average over its window, so short bursts do not show.
+type ContainerUsage struct {
+	Pod        string
+	Container  string
+	CPUUsageM  int64
+	MemUsageMi int64
+	// Window is metrics-server's averaging window, e.g. 15s.
+	Window string
 }
 
 // EvidenceBundle is the collected read-only investigation snapshot.

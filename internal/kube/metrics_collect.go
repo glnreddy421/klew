@@ -61,12 +61,16 @@ func CollectMetrics(ctx context.Context, client *Client, pods []model.PodSummary
 				continue
 			}
 			for _, c := range pm.Containers {
+				u := model.ContainerUsage{Pod: pm.Name, Container: c.Name, Window: pm.Window.Duration.String()}
 				if cpu := c.Usage.Cpu(); cpu != nil {
-					m.CPUUsageM += cpu.MilliValue()
+					u.CPUUsageM = cpu.MilliValue()
+					m.CPUUsageM += u.CPUUsageM
 				}
 				if mem := c.Usage.Memory(); mem != nil {
-					m.MemUsageMi += mem.Value() / (1024 * 1024)
+					u.MemUsageMi = mem.Value() / (1024 * 1024)
+					m.MemUsageMi += u.MemUsageMi
 				}
+				m.Containers = append(m.Containers, u)
 			}
 		}
 	}
