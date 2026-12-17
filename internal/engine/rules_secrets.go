@@ -27,32 +27,7 @@ func secretMissingFindings(b model.EvidenceBundle) []model.Finding {
 		if p.DeleteBy != "" || !PodCountsAsUnready(p) {
 			continue
 		}
-		missing := map[string]bool{}
-		pullOnly := map[string]bool{}
-		for _, c := range p.Containers {
-			for _, m := range secretNotFoundRe.FindAllStringSubmatch(c.Message, -1) {
-				missing[m[1]] = true
-			}
-		}
-		for _, e := range events[p.Name] {
-			switch e.Reason {
-			case "Failed", "FailedMount", "FailedCreatePodContainer":
-				for _, m := range secretNotFoundRe.FindAllStringSubmatch(e.Message, -1) {
-					missing[m[1]] = true
-				}
-			case "FailedToRetrieveImagePullSecret":
-				if m := pullSecretRe.FindStringSubmatch(e.Message); m != nil {
-					for _, s := range strings.Split(m[1], ",") {
-						if s = strings.TrimSpace(s); s != "" && !missing[s] {
-							pullOnly[s] = true
-						}
-					}
-				}
-			}
-		}
-		for s := range missing {
-			delete(pullOnly, s)
-		}
+		missing, pullOnly := missingSecrets(p, events[p.Name])
 		names := make([]string, 0, len(missing)+len(pullOnly))
 		for s := range missing {
 			names = append(names, s)
@@ -62,32 +37,68 @@ func secretMissingFindings(b model.EvidenceBundle) []model.Finding {
 		}
 		sort.Strings(names)
 		for _, s := range names {
-			f := model.Finding{
-				Object:   model.ObjectRef{Kind: "Pod", Name: p.Name, Namespace: p.Namespace},
-				Severity: model.SeverityCritical, State: "SecretMissing",
-			}
-			var uses []string
-			for _, u := range p.SecretUses {
-				if u.Secret == s && !u.Optional {
-					uses = append(uses, u.Use)
-				}
-			}
-			fact := fmt.Sprintf("Secret %s does not exist", s)
-			if len(uses) > 0 {
-				fact += "; the pod needs it for " + listNames(uses, 4)
-			}
-			f.Facts = append(f.Facts, fact)
-			if pullOnly[s] {
-				f.Severity, f.State = model.SeverityHigh, "ImagePullSecretMissing"
-				f.Facts = append(f.Facts, "images from a private registry cannot be pulled without it")
-			} else if strings.Contains(strings.Join(uses, " "), "volume ") {
-				f.Facts = append(f.Facts, "a Secret volume is mounted before any container starts, so the whole pod waits for it")
-			}
-			f.Facts = append(f.Facts, secretProducerFacts(b, s)...)
-			out = append(out, f)
+			out = append(out, secretMissingFinding(b, p, s, pullOnly[s]))
 		}
 	}
 	return out
+}
+
+// missingSecrets returns the Secrets the kubelet reported missing for p, and
+// separately those it only failed to use as image pull secrets.
+func missingSecrets(p model.PodSummary, events []model.EventRecord) (missing, pullOnly map[string]bool) {
+	missing, pullOnly = map[string]bool{}, map[string]bool{}
+	notFound := func(msg string) {
+		for _, m := range secretNotFoundRe.FindAllStringSubmatch(msg, -1) {
+			missing[m[1]] = true
+		}
+	}
+	for _, c := range p.Containers {
+		notFound(c.Message)
+	}
+	for _, e := range events {
+		switch e.Reason {
+		case "Failed", "FailedMount", "FailedCreatePodContainer":
+			notFound(e.Message)
+		case "FailedToRetrieveImagePullSecret":
+			if m := pullSecretRe.FindStringSubmatch(e.Message); m != nil {
+				for _, s := range strings.Split(m[1], ",") {
+					if s = strings.TrimSpace(s); s != "" {
+						pullOnly[s] = true
+					}
+				}
+			}
+		}
+	}
+	for s := range missing {
+		delete(pullOnly, s)
+	}
+	return missing, pullOnly
+}
+
+func secretMissingFinding(b model.EvidenceBundle, p model.PodSummary, secret string, pullOnly bool) model.Finding {
+	f := model.Finding{
+		Object:   model.ObjectRef{Kind: "Pod", Name: p.Name, Namespace: p.Namespace},
+		Severity: model.SeverityCritical, State: "SecretMissing",
+	}
+	var uses []string
+	for _, u := range p.SecretUses {
+		if u.Secret == secret && !u.Optional {
+			uses = append(uses, u.Use)
+		}
+	}
+	fact := fmt.Sprintf("Secret %s does not exist", secret)
+	if len(uses) > 0 {
+		fact += "; the pod needs it for " + listNames(uses, 4)
+	}
+	f.Facts = append(f.Facts, fact)
+	if pullOnly {
+		f.Severity, f.State = model.SeverityHigh, "ImagePullSecretMissing"
+		f.Facts = append(f.Facts, "images from a private registry cannot be pulled without it")
+	} else if strings.Contains(strings.Join(uses, " "), "volume ") {
+		f.Facts = append(f.Facts, "a Secret volume is mounted before any container starts, so the whole pod waits for it")
+	}
+	f.Facts = append(f.Facts, secretProducerFacts(b, secret)...)
+	return f
 }
 
 // secretProducerFacts names collected objects that should write the Secret
