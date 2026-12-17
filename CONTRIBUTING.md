@@ -125,7 +125,7 @@ Along with the code:
 
 | Check | What it covers |
 | --- | --- |
-| Go tests (macos-latest), Go tests (ubuntu-latest) | `go mod tidy`, `gofmt` on changed files, `go vet`, tests with the race detector, and a `klew mcp` smoke test |
+| Go tests (macos-15-intel), Go tests (ubuntu-latest) | `go mod tidy`, `gofmt` on changed files, `go vet`, tests with the race detector, and a `klew mcp` smoke test |
 | Frontend tests and build | `npm test`, `npm run build`, `npm audit` for high and critical advisories |
 | Go lint (new issues) | `golangci-lint`, including `gosec`, on new code |
 | Workflow and script lint | `actionlint` and `shellcheck` |
