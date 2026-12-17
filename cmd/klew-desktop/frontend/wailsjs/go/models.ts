@@ -2854,6 +2854,22 @@ export namespace model {
 	        this.createFailure = source["createFailure"];
 	    }
 	}
+	export class SecretUse {
+	    secret: string;
+	    use: string;
+	    optional?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SecretUse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.secret = source["secret"];
+	        this.use = source["use"];
+	        this.optional = source["optional"];
+	    }
+	}
 	export class PodSummary {
 	    name: string;
 	    namespace: string;
@@ -2877,6 +2893,7 @@ export namespace model {
 	    deleteBy?: string;
 	    finalizers?: string[];
 	    gracePeriodSeconds?: number;
+	    secretUses?: SecretUse[];
 	
 	    static createFrom(source: any = {}) {
 	        return new PodSummary(source);
@@ -2906,6 +2923,7 @@ export namespace model {
 	        this.deleteBy = source["deleteBy"];
 	        this.finalizers = source["finalizers"];
 	        this.gracePeriodSeconds = source["gracePeriodSeconds"];
+	        this.secretUses = this.convertValues(source["secretUses"], SecretUse);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

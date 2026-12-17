@@ -454,6 +454,7 @@ func summarizePod(pod corev1.Pod) model.PodSummary {
 	ps.RestartCount = restarts
 	ps.ConfigMapRefs = podConfigMapNames(pod)
 	ps.SecretRefs = podSecretNames(pod)
+	ps.SecretUses = podSecretUses(pod)
 	ps.PVCRefs = podPVCNames(pod)
 	return ps
 }
@@ -467,6 +468,47 @@ func podConfigMapNames(pod corev1.Pod) []string {
 		}
 		seen[ref.Name] = struct{}{}
 		out = append(out, ref.Name)
+	}
+	return out
+}
+
+// podSecretUses lists where the pod uses each Secret: volumes (including
+// projected ones), env, envFrom and image pull secrets.
+func podSecretUses(pod corev1.Pod) []model.SecretUse {
+	var out []model.SecretUse
+	opt := func(b *bool) bool { return b != nil && *b }
+	for _, v := range pod.Spec.Volumes {
+		if v.Secret != nil {
+			out = append(out, model.SecretUse{Secret: v.Secret.SecretName, Use: "volume " + v.Name, Optional: opt(v.Secret.Optional)})
+		}
+		if v.Projected != nil {
+			for _, src := range v.Projected.Sources {
+				if src.Secret != nil {
+					out = append(out, model.SecretUse{Secret: src.Secret.Name, Use: "projected volume " + v.Name, Optional: opt(src.Secret.Optional)})
+				}
+			}
+		}
+	}
+	containers := func(kind string, cs []corev1.Container) {
+		for _, c := range cs {
+			who := kind + " " + c.Name
+			for _, e := range c.Env {
+				if e.ValueFrom != nil && e.ValueFrom.SecretKeyRef != nil {
+					r := e.ValueFrom.SecretKeyRef
+					out = append(out, model.SecretUse{Secret: r.Name, Use: fmt.Sprintf("%s env %s (key %s)", who, e.Name, r.Key), Optional: opt(r.Optional)})
+				}
+			}
+			for _, ef := range c.EnvFrom {
+				if ef.SecretRef != nil {
+					out = append(out, model.SecretUse{Secret: ef.SecretRef.Name, Use: who + " envFrom", Optional: opt(ef.SecretRef.Optional)})
+				}
+			}
+		}
+	}
+	containers("init container", pod.Spec.InitContainers)
+	containers("container", pod.Spec.Containers)
+	for _, s := range pod.Spec.ImagePullSecrets {
+		out = append(out, model.SecretUse{Secret: s.Name, Use: "image pull secret"})
 	}
 	return out
 }

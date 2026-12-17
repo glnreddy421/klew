@@ -27,3 +27,32 @@ func TestDescribePreStop(t *testing.T) {
 		}
 	}
 }
+
+func TestPodSecretUses(t *testing.T) {
+	yes := true
+	pod := corev1.Pod{Spec: corev1.PodSpec{
+		Volumes: []corev1.Volume{
+			{Name: "tls", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "web-tls"}}},
+			{Name: "bundle", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{Sources: []corev1.VolumeProjection{
+				{Secret: &corev1.SecretProjection{LocalObjectReference: corev1.LocalObjectReference{Name: "ca"}, Optional: &yes}}}}}},
+		},
+		InitContainers: []corev1.Container{{Name: "wait-db", Env: []corev1.EnvVar{{Name: "DB_PASSWORD", ValueFrom: &corev1.EnvVarSource{
+			SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "db-creds"}, Key: "password"}}}}}},
+		Containers:       []corev1.Container{{Name: "app", EnvFrom: []corev1.EnvFromSource{{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "app-env"}}}}}},
+		ImagePullSecrets: []corev1.LocalObjectReference{{Name: "regcred"}},
+	}}
+	got := podSecretUses(pod)
+	want := []string{
+		"web-tls|volume tls|false", "ca|projected volume bundle|true",
+		"db-creds|init container wait-db env DB_PASSWORD (key password)|false",
+		"app-env|container app envFrom|false", "regcred|image pull secret|false",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("uses = %+v", got)
+	}
+	for i, u := range got {
+		if s := u.Secret + "|" + u.Use + "|" + map[bool]string{true: "true", false: "false"}[u.Optional]; s != want[i] {
+			t.Errorf("use %d = %q, want %q", i, s, want[i])
+		}
+	}
+}

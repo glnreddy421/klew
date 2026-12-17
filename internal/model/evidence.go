@@ -127,6 +127,18 @@ type PodSummary struct {
 	// GracePeriodSeconds is spec.terminationGracePeriodSeconds (Kubernetes
 	// defaults it to 30).
 	GracePeriodSeconds int64 `json:"gracePeriodSeconds,omitempty"`
+	// SecretUses says where the pod uses each Secret it names (never values).
+	SecretUses []SecretUse `json:"secretUses,omitempty"`
+}
+
+// SecretUse is one place a pod needs a Secret.
+type SecretUse struct {
+	Secret string `json:"secret"`
+	// Use reads like "init container wait-db env DB_PASSWORD (key password)",
+	// "volume tls" or "image pull secret".
+	Use string `json:"use"`
+	// Optional references do not stop the pod when the Secret is missing.
+	Optional bool `json:"optional,omitempty"`
 }
 
 // ContainerStatus is container-level state.
