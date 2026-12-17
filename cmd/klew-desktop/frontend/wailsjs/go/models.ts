@@ -2170,6 +2170,8 @@ export namespace model {
 	    portNames?: string[];
 	    readinessProbe?: string;
 	    livenessProbe?: string;
+	    preStop?: string;
+	    preStopSleepSeconds?: number;
 	    mounts?: string[];
 	    readOnlyRootFS?: boolean;
 	
@@ -2206,6 +2208,8 @@ export namespace model {
 	        this.portNames = source["portNames"];
 	        this.readinessProbe = source["readinessProbe"];
 	        this.livenessProbe = source["livenessProbe"];
+	        this.preStop = source["preStop"];
+	        this.preStopSleepSeconds = source["preStopSleepSeconds"];
 	        this.mounts = source["mounts"];
 	        this.readOnlyRootFS = source["readOnlyRootFS"];
 	    }
@@ -2872,6 +2876,7 @@ export namespace model {
 	    serviceAccount?: string;
 	    deleteBy?: string;
 	    finalizers?: string[];
+	    gracePeriodSeconds?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new PodSummary(source);
@@ -2900,6 +2905,7 @@ export namespace model {
 	        this.serviceAccount = source["serviceAccount"];
 	        this.deleteBy = source["deleteBy"];
 	        this.finalizers = source["finalizers"];
+	        this.gracePeriodSeconds = source["gracePeriodSeconds"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

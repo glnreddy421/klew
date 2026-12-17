@@ -152,7 +152,7 @@ const maxFactLen = 500
 // HygieneRule reports whether a rule flags resilience hygiene (one replica, no
 // team label, tightly packed nodes) rather than something failing now.
 func HygieneRule(rule string) bool {
-	return rule == "single-replica" || rule == "missing-team-label" || rule == "node-packing"
+	return rule == "single-replica" || rule == "missing-team-label" || rule == "node-packing" || rule == RolloutDrainRule
 }
 
 // UserRule reports whether rule is one of the user's own rules (an extension).
@@ -412,7 +412,24 @@ func leadWithWorstProblem(corr *Correlation, problems []model.Problem) {
 	if len(problems) == 0 || corr.HypothesisLabel == HealthyLabel || (corr.LeadingSignal != "" && !genericLeading(corr.LeadingSignal)) {
 		return
 	}
-	worst := problems[0]
+	// Advisories (hygiene, the user's own rules) never name the verdict.
+	idx := -1
+	for i, p := range problems {
+		for _, r := range p.Rules {
+			if !AdvisoryRule(r) {
+				idx = i
+				break
+			}
+		}
+		if idx >= 0 || len(p.Rules) == 0 {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	worst := problems[idx]
 	if corr.LeadingSignal != "" && severityRank(worst.Severity) < severityRank(model.SeverityHigh) {
 		return
 	}

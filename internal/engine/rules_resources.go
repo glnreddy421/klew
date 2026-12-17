@@ -39,7 +39,7 @@ func resourceRules() []Rule {
 		findingRule("olm-operatorgroup", operatorGroupFindings),
 		findingRule("olm-clusterextension", clusterExtensionFindings),
 		findingRule("olm-clustercatalog", clusterCatalogFindings),
-	}, deletionRules()...)
+	}, append(deletionRules(), findingRule(RolloutDrainRule, rolloutDrainFindings))...)
 }
 
 // ---- helpers for unstructured objects

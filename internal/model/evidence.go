@@ -121,6 +121,9 @@ type PodSummary struct {
 	DeleteBy Timestamp `json:"deleteBy,omitempty"`
 	// Finalizers are metadata.finalizers, which hold a deleted pod back.
 	Finalizers []string `json:"finalizers,omitempty"`
+	// GracePeriodSeconds is spec.terminationGracePeriodSeconds (Kubernetes
+	// defaults it to 30).
+	GracePeriodSeconds int64 `json:"gracePeriodSeconds,omitempty"`
 }
 
 // ContainerStatus is container-level state.
@@ -160,6 +163,11 @@ type ContainerStatus struct {
 	// ReadinessProbe and LivenessProbe describe the probe action, e.g. "http-get :8080/healthz".
 	ReadinessProbe string `json:"readinessProbe,omitempty"`
 	LivenessProbe  string `json:"livenessProbe,omitempty"`
+	// PreStop describes the preStop hook, e.g. "sleep 15s" or "exec /drain".
+	PreStop string `json:"preStop,omitempty"`
+	// PreStopSleepSeconds is how long the preStop hook sleeps, when it is a
+	// sleep action or a plain sleep command; 0 when unknown or absent.
+	PreStopSleepSeconds int64 `json:"preStopSleepSeconds,omitempty"`
 	// Mounts are volume mount paths with their volume, e.g. "/data (data)".
 	// The service account token mount is left out.
 	Mounts []string `json:"mounts,omitempty"`

@@ -3,7 +3,9 @@ package kube
 import (
 	"context"
 	"fmt"
+	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -385,6 +387,9 @@ func summarizePod(pod corev1.Pod) model.PodSummary {
 		ServiceAccount: pod.Spec.ServiceAccountName,
 		Finalizers:     pod.Finalizers,
 	}
+	if g := pod.Spec.TerminationGracePeriodSeconds; g != nil {
+		ps.GracePeriodSeconds = *g
+	}
 	if pod.DeletionTimestamp != nil {
 		ps.DeleteBy = model.TimestampFrom(pod.DeletionTimestamp.Time)
 	}
@@ -515,6 +520,9 @@ func containerFromSpec(podName string, cs corev1.ContainerStatus, c corev1.Conta
 	}
 	out.ReadinessProbe = describeProbe(c.ReadinessProbe)
 	out.LivenessProbe = describeProbe(c.LivenessProbe)
+	if c.Lifecycle != nil {
+		out.PreStop, out.PreStopSleepSeconds = describePreStop(c.Lifecycle.PreStop)
+	}
 	if sc := c.SecurityContext; sc != nil && sc.ReadOnlyRootFilesystem != nil {
 		out.ReadOnlyRootFS = *sc.ReadOnlyRootFilesystem
 	}
@@ -572,6 +580,42 @@ func describeProbe(p *corev1.Probe) string {
 		return "exec " + strings.Join(h.Exec.Command, " ")
 	}
 	return ""
+}
+
+// describePreStop describes a preStop hook and, when it only sleeps, for how
+// long: a sleep action, or an exec of sleep N (directly or via sh -c).
+func describePreStop(h *corev1.LifecycleHandler) (string, int64) {
+	if h == nil {
+		return "", 0
+	}
+	switch {
+	case h.Sleep != nil:
+		return fmt.Sprintf("sleep %ds", h.Sleep.Seconds), h.Sleep.Seconds
+	case h.HTTPGet != nil:
+		return fmt.Sprintf("http-get :%s%s", h.HTTPGet.Port.String(), h.HTTPGet.Path), 0
+	case h.TCPSocket != nil:
+		return "tcp :" + h.TCPSocket.Port.String(), 0
+	case h.Exec != nil:
+		cmd := strings.Join(h.Exec.Command, " ")
+		return "exec " + cmd, sleepSeconds(h.Exec.Command)
+	}
+	return "", 0
+}
+
+// sleepSeconds returns N for a command that only runs sleep N, e.g.
+// ["sleep","15"], ["/bin/sleep","15"] or ["sh","-c","sleep 15"].
+func sleepSeconds(cmd []string) int64 {
+	if len(cmd) == 3 && (path.Base(cmd[0]) == "sh" || path.Base(cmd[0]) == "bash") && cmd[1] == "-c" {
+		cmd = strings.Fields(cmd[2])
+	}
+	if len(cmd) != 2 || path.Base(cmd[0]) != "sleep" {
+		return 0
+	}
+	n, err := strconv.ParseInt(strings.TrimSuffix(cmd[1], "s"), 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 func (col *Collector) collectServices(ctx context.Context, ns string, selectors []labels.Selector, deployNames []string, perms []model.PermissionCheck) []model.ServiceSummary {
