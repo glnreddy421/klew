@@ -383,6 +383,10 @@ func summarizePod(pod corev1.Pod) model.PodSummary {
 		CreatedAt:   model.TimestampFrom(pod.CreationTimestamp.Time),
 
 		ServiceAccount: pod.Spec.ServiceAccountName,
+		Finalizers:     pod.Finalizers,
+	}
+	if pod.DeletionTimestamp != nil {
+		ps.DeleteBy = model.TimestampFrom(pod.DeletionTimestamp.Time)
 	}
 	for _, o := range pod.OwnerReferences {
 		ps.OwnerRefs = append(ps.OwnerRefs, model.ObjectRef{Kind: o.Kind, Name: o.Name, UID: string(o.UID)})

@@ -15,6 +15,7 @@ func BuildTimeline(b model.EvidenceBundle) []model.TimelineEvent {
 
 	for _, e := range b.Events {
 		sev, conf := eventSeverity(e.Reason, e.Message)
+		sev = model.EventSeverity(e.Type, sev)
 		events = append(events, model.TimelineEvent{
 			Timestamp:      e.Timestamp,
 			Type:           "event",

@@ -2870,6 +2870,8 @@ export namespace model {
 	    unschedulable?: string;
 	    nodeSelector?: string;
 	    serviceAccount?: string;
+	    deleteBy?: string;
+	    finalizers?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new PodSummary(source);
@@ -2896,6 +2898,8 @@ export namespace model {
 	        this.unschedulable = source["unschedulable"];
 	        this.nodeSelector = source["nodeSelector"];
 	        this.serviceAccount = source["serviceAccount"];
+	        this.deleteBy = source["deleteBy"];
+	        this.finalizers = source["finalizers"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

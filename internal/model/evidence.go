@@ -25,6 +25,16 @@ const (
 	SeverityCritical Severity = "critical"
 )
 
+// EventSeverity tempers a severity derived from an event's reason with the
+// event's own type: a Normal event (Created, Scheduled, Pulled, Killing …)
+// whose reason names no failure is information, not a warning.
+func EventSeverity(eventType string, fromReason Severity) Severity {
+	if eventType == "Normal" && fromReason == SeverityWarning {
+		return SeverityInfo
+	}
+	return fromReason
+}
+
 // KubeContext captures cluster identity at collection time.
 type KubeContext struct {
 	Context   string `json:"context"`
@@ -105,6 +115,12 @@ type PodSummary struct {
 	NodeSelector string `json:"nodeSelector,omitempty"`
 	// ServiceAccount is the pod's service account name.
 	ServiceAccount string `json:"serviceAccount,omitempty"`
+	// DeleteBy is the pod's deletionTimestamp: when deletion was requested
+	// plus the grace period, so the time it should be gone. Empty unless the
+	// pod is terminating.
+	DeleteBy Timestamp `json:"deleteBy,omitempty"`
+	// Finalizers are metadata.finalizers, which hold a deleted pod back.
+	Finalizers []string `json:"finalizers,omitempty"`
 }
 
 // ContainerStatus is container-level state.

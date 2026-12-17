@@ -92,7 +92,7 @@ func PublishSnapshotEvents(bus *Bus, bundle model.EvidenceBundle) {
 			SourceKind:        e.InvolvedObject.Kind,
 			SourceName:        e.InvolvedObject.Name,
 			Namespace:         e.InvolvedObject.Namespace,
-			Severity:          eventRecordSeverity(e.Reason),
+			Severity:          model.EventSeverity(e.Type, eventRecordSeverity(e.Reason)),
 			Reason:            e.Reason,
 			Message:           e.Message,
 			Raw:               e.Message,

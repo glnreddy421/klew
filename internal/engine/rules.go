@@ -405,13 +405,15 @@ func genericLeading(label string) bool {
 }
 
 // leadWithWorstProblem replaces a generic leading signal with the worst
-// serious problem, so the verdict names what is broken.
+// serious problem, so the verdict names what is broken. With no leading
+// signal at all, any problem is better than none, unless the verdict is that
+// the namespace is healthy.
 func leadWithWorstProblem(corr *Correlation, problems []model.Problem) {
-	if len(problems) == 0 || !genericLeading(corr.LeadingSignal) {
+	if len(problems) == 0 || corr.HypothesisLabel == HealthyLabel || (corr.LeadingSignal != "" && !genericLeading(corr.LeadingSignal)) {
 		return
 	}
 	worst := problems[0]
-	if severityRank(worst.Severity) < severityRank(model.SeverityHigh) {
+	if corr.LeadingSignal != "" && severityRank(worst.Severity) < severityRank(model.SeverityHigh) {
 		return
 	}
 	corr.LeadingSignal = worst.State

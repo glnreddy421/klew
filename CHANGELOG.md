@@ -4,6 +4,12 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 
 ## [Unreleased]
 
+### Investigations
+
+- **Stuck deletions** — a namespace Terminating for more than five minutes is now a problem, with the conditions that say why: an unavailable aggregated API (APIService) that blocks discovery, the resources still remaining, and the finalizers holding them. Pods still Terminating five minutes after their grace period, and any collected object (including those from your own collectors) deleted but held by finalizers, are reported too, with what each well-known finalizer waits for: a pod still using a claim, a volume still bound, dependents of a foreground delete, or a node that is NotReady. Klew now reads the investigated Namespace object, which needs `get namespaces`; a RoleBinding in that namespace can grant it.
+- **Deleted pods are not failures** — a pod being deleted no longer shows as a Failed problem, and the SIGKILL (exit 137) it gets when its grace period ends is no longer read as an OOM kill. A deleted pod that lingers is reported as stuck instead.
+- **Routine events no longer headline** — Normal events such as Created, Scheduled or Killing count as information, not warnings, so they cannot become the leading signal. When no signal leads, the verdict names the worst problem instead; a healthy namespace stays healthy.
+
 ## [2.2.1] — 2026-12-03
 
 ### Investigations

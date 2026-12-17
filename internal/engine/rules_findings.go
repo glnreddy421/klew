@@ -20,6 +20,11 @@ import (
 func podStateFindings(b model.EvidenceBundle) []model.Finding {
 	pods := make([]model.PodSummary, 0, len(b.Pods))
 	for _, p := range b.Pods {
+		// A deleted pod is going away, not failing: its containers exit as
+		// it shuts down. The stuck-deletion rule reports one that lingers.
+		if p.DeleteBy != "" {
+			continue
+		}
 		if PodCountsAsUnready(p) {
 			pods = append(pods, p)
 		}
