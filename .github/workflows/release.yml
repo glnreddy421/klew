@@ -52,7 +52,7 @@ jobs:
           cache-dependency-path: cmd/klew-desktop/frontend/package-lock.json
 
       - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
 
       - name: Import signing certificate
         uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
