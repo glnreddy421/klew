@@ -88,6 +88,9 @@ type WorkloadSummary struct {
 	Labels           map[string]string `json:"labels,omitempty"`
 	Annotations      map[string]string `json:"annotations,omitempty"`
 	RootOwner        *ObjectRef        `json:"rootOwner,omitempty"`
+	// Strategy is a Deployment's rollout strategy: "Recreate", or
+	// "RollingUpdate maxSurge=25% maxUnavailable=25%".
+	Strategy string `json:"strategy,omitempty"`
 }
 
 // PodSummary is a pod under investigation.

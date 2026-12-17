@@ -340,6 +340,15 @@ func summarizeDeployment(d *appsv1.Deployment) model.WorkloadSummary {
 		Selector:    sel.String(),
 		Labels:      d.Labels,
 		Annotations: d.Annotations,
+		Strategy:    string(d.Spec.Strategy.Type),
+	}
+	if ru := d.Spec.Strategy.RollingUpdate; ru != nil && d.Spec.Strategy.Type == appsv1.RollingUpdateDeploymentStrategyType {
+		if ru.MaxSurge != nil {
+			w.Strategy += " maxSurge=" + ru.MaxSurge.String()
+		}
+		if ru.MaxUnavailable != nil {
+			w.Strategy += " maxUnavailable=" + ru.MaxUnavailable.String()
+		}
 	}
 	for _, c := range d.Status.Conditions {
 		w.Conditions = append(w.Conditions, fmt.Sprintf("%s=%s", c.Type, c.Status))

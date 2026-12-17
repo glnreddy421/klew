@@ -2943,6 +2943,7 @@ export namespace model {
 	    labels?: Record<string, string>;
 	    annotations?: Record<string, string>;
 	    rootOwner?: ObjectRef;
+	    strategy?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new WorkloadSummary(source);
@@ -2966,6 +2967,7 @@ export namespace model {
 	        this.labels = source["labels"];
 	        this.annotations = source["annotations"];
 	        this.rootOwner = this.convertValues(source["rootOwner"], ObjectRef);
+	        this.strategy = source["strategy"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -10,7 +10,7 @@ Built-in collectors read workloads, ReplicaSets, pods (including init containers
 | Configuration | ConfigMaps (key names only) | Unready pods using a ConfigMap that does not exist |
 | Ingress | IngressClasses | Missing IngressClass, no default class, backend Services that do not exist or have no ready endpoints |
 | Admission webhooks | Mutating and validating webhook configurations | Webhooks served from the namespace whose Service is missing or down, critical when `failurePolicy: Fail` blocks requests cluster-wide |
-| Storage | PersistentVolumeClaims, StorageClasses, PersistentVolumes | Claims Pending or Lost (with a missing StorageClass named), pods mounting a claim that does not exist, volumes Failed or Released |
+| Storage | PersistentVolumeClaims, StorageClasses, PersistentVolumes, VolumeAttachments | Claims Pending or Lost (with a missing StorageClass named), pods mounting a claim that does not exist, volumes Failed or Released, pods blocked by a Multi-Attach error (with the node and pod that hold the volume, and a RollingUpdate Deployment that needs Recreate) |
 | Availability | PodDisruptionBudgets | Budgets with too few healthy pods, budgets that block every eviction, budgets that select no pods |
 | Traffic | NetworkPolicies | Policies that deny all ingress or egress (egress includes DNS), policies that select no pods |
 | Security | ServiceAccounts, Roles, RoleBindings | Pods running as a deleted ServiceAccount, bindings to a missing Role or ServiceAccount |
