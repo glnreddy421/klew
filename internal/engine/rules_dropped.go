@@ -80,6 +80,9 @@ type requestErrors struct {
 // request naming one of the risk's Services, timed within a stop window.
 func requestErrorsAfterStops(b model.EvidenceBundle, r drainRisk, stops []time.Time) requestErrors {
 	mentions := serviceMentions(b, r.services)
+	if mentions == nil {
+		return requestErrors{}
+	}
 	window := time.Duration(r.grace+5) * time.Second
 	hits := requestErrors{pods: map[string]bool{}}
 	for _, lr := range append(append([]model.LogRecord{}, b.Logs...), b.PreviousLogs...) {
@@ -114,6 +117,7 @@ func withinStop(t time.Time, stops []time.Time, window time.Duration) bool {
 
 // serviceMentions matches a log line that names one of the Services as a
 // host: name:port, a URL host, the namespace-qualified name or its ClusterIP.
+// It is nil when none of the Services is in the bundle.
 func serviceMentions(b model.EvidenceBundle, services []string) *regexp.Regexp {
 	var alts []string
 	for _, svc := range b.Services {
@@ -127,7 +131,7 @@ func serviceMentions(b model.EvidenceBundle, services []string) *regexp.Regexp {
 		}
 	}
 	if len(alts) == 0 {
-		return regexp.MustCompile(`$^`)
+		return nil
 	}
 	return regexp.MustCompile(`(?i)` + strings.Join(alts, "|"))
 }
