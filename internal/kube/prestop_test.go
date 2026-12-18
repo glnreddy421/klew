@@ -56,3 +56,24 @@ func TestPodSecretUses(t *testing.T) {
 		}
 	}
 }
+
+func TestHeapSetting(t *testing.T) {
+	for _, tc := range []struct {
+		c       corev1.Container
+		setting string
+		mi      int64
+		pct     float64
+	}{
+		{corev1.Container{Args: []string{"java", "-Xmx2g", "-jar", "app.jar"}}, "-Xmx2g (command)", 2048, 0},
+		{corev1.Container{Env: []corev1.EnvVar{{Name: "JAVA_OPTS", Value: "-Dpassword=hunter2 -Xmx512m"}}}, "-Xmx512m (JAVA_OPTS)", 512, 0},
+		{corev1.Container{Env: []corev1.EnvVar{{Name: "JAVA_TOOL_OPTIONS", Value: "-XX:MaxRAMPercentage=90.0"}}}, "-XX:MaxRAMPercentage=90.0 (JAVA_TOOL_OPTIONS)", 0, 90},
+		{corev1.Container{Command: []string{"node", "--max-old-space-size=1536", "server.js"}}, "--max-old-space-size=1536 (command)", 1536, 0},
+		{corev1.Container{Env: []corev1.EnvVar{{Name: "GOMEMLIMIT", Value: "900MiB"}}}, "GOMEMLIMIT=900MiB", 900, 0},
+		{corev1.Container{Env: []corev1.EnvVar{{Name: "OTHER", Value: "-Xmx1g"}}}, "", 0, 0},
+	} {
+		s, mi, pct := heapSetting(tc.c)
+		if s != tc.setting || mi != tc.mi || pct != tc.pct {
+			t.Errorf("heapSetting(%+v) = %q, %d, %v; want %q, %d, %v", tc.c, s, mi, pct, tc.setting, tc.mi, tc.pct)
+		}
+	}
+}

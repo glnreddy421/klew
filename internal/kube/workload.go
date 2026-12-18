@@ -395,6 +395,8 @@ func summarizePod(pod corev1.Pod) model.PodSummary {
 
 		ServiceAccount: pod.Spec.ServiceAccountName,
 		Finalizers:     pod.Finalizers,
+		Reason:         pod.Status.Reason,
+		Message:        pod.Status.Message,
 	}
 	if g := pod.Spec.TerminationGracePeriodSeconds; g != nil {
 		ps.GracePeriodSeconds = *g
@@ -440,7 +442,9 @@ func summarizePod(pod corev1.Pod) model.PodSummary {
 			ready = false
 		}
 		restarts += cs.RestartCount
-		ps.Containers = append(ps.Containers, containerFromSpec(pod.Name, cs, c))
+		mc := containerFromSpec(pod.Name, cs, c)
+		mc.MemoryVolumes = memoryVolumeMounts(pod, c)
+		ps.Containers = append(ps.Containers, mc)
 	}
 	for _, cond := range pod.Status.Conditions {
 		if cond.Type == corev1.PodScheduled && cond.Status == corev1.ConditionFalse {
@@ -569,6 +573,7 @@ func containerFromSpec(podName string, cs corev1.ContainerStatus, c corev1.Conta
 			out.PortNames = append(out.PortNames, fmt.Sprintf("%s=%d", p.Name, p.ContainerPort))
 		}
 	}
+	out.HeapSetting, out.HeapMi, out.HeapPercent = heapSetting(c)
 	out.ReadinessProbe = describeProbe(c.ReadinessProbe)
 	out.LivenessProbe = describeProbe(c.LivenessProbe)
 	if c.Lifecycle != nil {

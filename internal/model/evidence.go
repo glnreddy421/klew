@@ -129,6 +129,11 @@ type PodSummary struct {
 	GracePeriodSeconds int64 `json:"gracePeriodSeconds,omitempty"`
 	// SecretUses says where the pod uses each Secret it names (never values).
 	SecretUses []SecretUse `json:"secretUses,omitempty"`
+	// Reason and Message are the pod's own status reason and message, set
+	// when the kubelet evicts it, e.g. "Evicted" and "The node was low on
+	// resource: memory. ...".
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 // SecretUse is one place a pod needs a Secret.
@@ -188,6 +193,18 @@ type ContainerStatus struct {
 	Mounts []string `json:"mounts,omitempty"`
 	// ReadOnlyRootFS is securityContext.readOnlyRootFilesystem.
 	ReadOnlyRootFS bool `json:"readOnlyRootFS,omitempty"`
+	// HeapSetting is a runtime heap cap found in the command, args or a
+	// literal env value, e.g. "-Xmx2g (JAVA_OPTS)". Only the flag is kept,
+	// never the rest of the value.
+	HeapSetting string `json:"heapSetting,omitempty"`
+	// HeapMi is HeapSetting in MiB, when it is an absolute size.
+	HeapMi int64 `json:"heapMi,omitempty"`
+	// HeapPercent is a JVM -XX:MaxRAMPercentage, as a share of the limit.
+	HeapPercent float64 `json:"heapPercent,omitempty"`
+	// MemoryVolumes are mounts of memory-backed emptyDir volumes (tmpfs),
+	// e.g. "/cache (cache, sizeLimit 1Gi)". Files written there count against
+	// the container's memory limit.
+	MemoryVolumes []string `json:"memoryVolumes,omitempty"`
 }
 
 // ReplicaSetSummary links rollout generations.

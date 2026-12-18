@@ -103,10 +103,10 @@ func isFailureReason(r string) bool {
 
 func podActivelyOOMKilled(p model.PodSummary) bool {
 	for _, c := range p.Containers {
-		// A deleted pod's containers get SIGKILL (exit 137) once the grace
-		// period ends; that is the shutdown, not an OOM kill, unless the
-		// runtime says OOM.
-		if p.DeleteBy != "" && c.ExitCode == 137 && !strings.Contains(strings.ToLower(c.Reason+c.LastReason), "oom") {
+		// A deleted or evicted pod's containers get SIGKILL (exit 137) once
+		// the grace period ends; that is the shutdown, not an OOM kill,
+		// unless the runtime says OOM.
+		if (p.DeleteBy != "" || p.Reason == "Evicted") && c.ExitCode == 137 && !strings.Contains(strings.ToLower(c.Reason+c.LastReason), "oom") {
 			continue
 		}
 		if containerActivelyOOMKilled(c) {

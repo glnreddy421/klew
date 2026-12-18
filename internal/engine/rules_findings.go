@@ -59,6 +59,14 @@ func podProblem(p model.PodSummary, events []model.EventRecord, logs logIndex, k
 		}
 		return "Unschedulable", model.SeverityCritical, facts
 	}
+	if p.Reason == "Evicted" {
+		// The memory rule explains a node-pressure eviction; any other
+		// eviction message is shown as it is.
+		if p.Message != "" && !evictedResourceRe.MatchString(p.Message) {
+			add("%s", p.Message)
+		}
+		return "Evicted", model.SeverityWarning, facts
+	}
 	if strings.EqualFold(p.Phase, "Failed") {
 		for _, c := range p.Containers {
 			if c.State == "terminated" && c.ExitCode != 0 {

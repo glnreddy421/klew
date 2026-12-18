@@ -2174,6 +2174,10 @@ export namespace model {
 	    preStopSleepSeconds?: number;
 	    mounts?: string[];
 	    readOnlyRootFS?: boolean;
+	    heapSetting?: string;
+	    heapMi?: number;
+	    heapPercent?: number;
+	    memoryVolumes?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new ContainerStatus(source);
@@ -2212,6 +2216,10 @@ export namespace model {
 	        this.preStopSleepSeconds = source["preStopSleepSeconds"];
 	        this.mounts = source["mounts"];
 	        this.readOnlyRootFS = source["readOnlyRootFS"];
+	        this.heapSetting = source["heapSetting"];
+	        this.heapMi = source["heapMi"];
+	        this.heapPercent = source["heapPercent"];
+	        this.memoryVolumes = source["memoryVolumes"];
 	    }
 	}
 	export class TimeRange {
@@ -2894,6 +2902,8 @@ export namespace model {
 	    finalizers?: string[];
 	    gracePeriodSeconds?: number;
 	    secretUses?: SecretUse[];
+	    reason?: string;
+	    message?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PodSummary(source);
@@ -2924,6 +2934,8 @@ export namespace model {
 	        this.finalizers = source["finalizers"];
 	        this.gracePeriodSeconds = source["gracePeriodSeconds"];
 	        this.secretUses = this.convertValues(source["secretUses"], SecretUse);
+	        this.reason = source["reason"];
+	        this.message = source["message"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
