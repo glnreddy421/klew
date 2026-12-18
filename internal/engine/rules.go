@@ -409,6 +409,18 @@ func genericLeading(label string) bool {
 // signal at all, any problem is better than none, unless the verdict is that
 // the namespace is healthy.
 func leadWithWorstProblem(corr *Correlation, problems []model.Problem) {
+	// Requests dropped by pods that stopped explain the error and timeout
+	// lines a log-derived lead was built from.
+	if strings.HasSuffix(corr.LeadingSignal, " logs") {
+		for _, p := range problems {
+			if p.State == "RolloutDroppedRequests" {
+				corr.LeadingSignal = p.State
+				corr.HypothesisLabel = fmt.Sprintf("%s on %s", p.State, p.Object)
+				corr.Reasons = append([]string(nil), p.Facts[:min(2, len(p.Facts))]...)
+				return
+			}
+		}
+	}
 	if len(problems) == 0 || corr.HypothesisLabel == HealthyLabel || (corr.LeadingSignal != "" && !genericLeading(corr.LeadingSignal)) {
 		return
 	}

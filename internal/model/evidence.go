@@ -288,12 +288,15 @@ type EventRecord struct {
 
 // LogRecord holds container log text.
 type LogRecord struct {
-	PodName       string    `json:"podName"`
-	ContainerName string    `json:"containerName"`
-	Previous      bool      `json:"previous"`
-	Lines         []string  `json:"lines"`
-	Truncated     bool      `json:"truncated"`
-	CollectedAt   Timestamp `json:"collectedAt"`
+	PodName       string   `json:"podName"`
+	ContainerName string   `json:"containerName"`
+	Previous      bool     `json:"previous"`
+	Lines         []string `json:"lines"`
+	// Times holds when the kubelet received each line, one per entry of
+	// Lines; zero when unknown. Rules use it to line errors up with events.
+	Times       []Timestamp `json:"-"`
+	Truncated   bool        `json:"truncated"`
+	CollectedAt Timestamp   `json:"collectedAt"`
 }
 
 // NodeSummary is node pressure and packing context for scheduled pods.

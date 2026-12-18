@@ -17,6 +17,9 @@ func (col *Collector) fetchLogs(ctx context.Context, ns, pod, container string, 
 		Container: container,
 		Previous:  previous,
 		TailLines: int64Ptr(int64(tailLines)),
+		// The kubelet's timestamp is split off each line into Times, so
+		// Lines keep the container's own text.
+		Timestamps: true,
 	}
 	req := col.Client.Clientset.CoreV1().Pods(ns).GetLogs(pod, opts)
 	stream, err := req.Stream(ctx)
@@ -36,11 +39,20 @@ func (col *Collector) fetchLogs(ctx context.Context, ns, pod, container string, 
 		lines = lines[len(lines)-tailLines:]
 		truncated = true
 	}
+	times := make([]model.Timestamp, len(lines))
+	for i, ln := range lines {
+		var t time.Time
+		t, lines[i] = splitLogTimestamp(ln, time.Time{})
+		if !t.IsZero() {
+			times[i] = model.TimestampFrom(t)
+		}
+	}
 	return model.LogRecord{
 		PodName:       pod,
 		ContainerName: container,
 		Previous:      previous,
 		Lines:         lines,
+		Times:         times,
 		Truncated:     truncated,
 		CollectedAt:   model.TimestampFrom(time.Now().UTC()),
 	}, sc.Err()
