@@ -349,3 +349,13 @@ snapshot_date,path,title,count_14d,uniques_14d
 2026-12-17,/glnreddy421/klew/actions/runs/47138804727,/actions/runs/47138804727,3,1
 2026-12-17,/glnreddy421/klew/releases/tag/v2.2.0,/releases/tag/v2.2.0,2,2
 2026-12-17,/glnreddy421/klew/actions,/actions,2,1
+2026-12-18,/glnreddy421/klew,Overview,26,10
+2026-12-18,/glnreddy421/klew/pulls,/pulls,16,4
+2026-12-18,/glnreddy421/klew/pull/81,/pull/81,6,1
+2026-12-18,/glnreddy421/klew/blob/main/docs/mcp.md,/blob/main/docs/mcp.md,5,5
+2026-12-18,/glnreddy421/klew/pull/79,/pull/79,3,1
+2026-12-18,/glnreddy421/klew/pulse,/pulse,2,1
+2026-12-18,/glnreddy421/klew/releases,/releases,2,1
+2026-12-18,/glnreddy421/klew/blob/v0.1.3/internal/engine/reducer.go,/blob/v0.1.3/internal/engine/reducer.go,1,1
+2026-12-18,/glnreddy421/klew/blob/v1.4.1/cmd/klew-desktop/app.go,/blob/v1.4.1/cmd/klew-desktop/app.go,1,1
+2026-12-18,/glnreddy421/klew/blob/v2.0.0/internal/kube/helm_values.go,/blob/v2.0.0/internal/kube/helm_values.go,1,1
