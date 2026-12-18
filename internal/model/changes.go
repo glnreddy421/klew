@@ -84,7 +84,7 @@ type PodRevision struct {
 }
 
 // WorkloadChangeMarker is the latest change of an in-scope workload, used by
-// investigations (snapshot refresh; never includes Helm history).
+// investigations. Helm is set when a Helm upgrade caused the rollout.
 type WorkloadChangeMarker struct {
 	Kind      string    `json:"kind"`
 	Namespace string    `json:"namespace"`
@@ -97,6 +97,20 @@ type WorkloadChangeMarker struct {
 	Areas []string `json:"areas,omitempty"`
 	// ObjectName is the ReplicaSet / ControllerRevision of this revision.
 	ObjectName string `json:"objectName,omitempty"`
+	// Helm is the Helm upgrade that caused this rollout, when one matched.
+	Helm *HelmUpgradeLink `json:"helm,omitempty"`
+}
+
+// HelmUpgradeLink names the Helm upgrade behind a rollout. Values lists the
+// paths of changed user-supplied values only, never the values themselves.
+type HelmUpgradeLink struct {
+	Release   string `json:"release"`
+	Namespace string `json:"namespace,omitempty"`
+	Revision  int    `json:"revision"`
+	// Chart is the new "name version" when the chart version changed.
+	Chart       string   `json:"chart,omitempty"`
+	Values      []string `json:"values,omitempty"`
+	ValuesTotal int      `json:"valuesTotal,omitempty"`
 }
 
 // PinnedChange is the workload change shown at the top of Overview during an

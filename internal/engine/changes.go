@@ -57,7 +57,34 @@ func PinChange(markers []model.WorkloadChangeMarker, incidents []model.Incident,
 		detail += " (rollback)"
 	}
 	pin.Text = fmt.Sprintf("%s %s: %s", best.Name, lead, detail)
+	if h := helmPhrase(best.Helm); h != "" {
+		pin.Text += ", " + h
+	}
 	return pin
+}
+
+// helmPhrase describes the Helm upgrade behind a rollout, e.g.
+// "from Helm upgrade shop rev 7 (values: env.DATABASE_URL, image.tag)".
+func helmPhrase(h *model.HelmUpgradeLink) string {
+	if h == nil {
+		return ""
+	}
+	out := fmt.Sprintf("from Helm upgrade %s rev %d", h.Release, h.Revision)
+	var parts []string
+	if h.Chart != "" {
+		parts = append(parts, "chart "+h.Chart)
+	}
+	if len(h.Values) > 0 {
+		v := "values: " + strings.Join(h.Values, ", ")
+		if more := h.ValuesTotal - len(h.Values); more > 0 {
+			v += fmt.Sprintf(" +%d more", more)
+		}
+		parts = append(parts, v)
+	}
+	if len(parts) > 0 {
+		out += " (" + strings.Join(parts, "; ") + ")"
+	}
+	return out
 }
 
 // humanDur: "<1m", "12m", "1h 5m", "3h".

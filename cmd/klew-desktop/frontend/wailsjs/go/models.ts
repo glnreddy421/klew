@@ -2514,6 +2514,28 @@ export namespace model {
 		    return a;
 		}
 	}
+	export class HelmUpgradeLink {
+	    release: string;
+	    namespace?: string;
+	    revision: number;
+	    chart?: string;
+	    values?: string[];
+	    valuesTotal?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HelmUpgradeLink(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.release = source["release"];
+	        this.namespace = source["namespace"];
+	        this.revision = source["revision"];
+	        this.chart = source["chart"];
+	        this.values = source["values"];
+	        this.valuesTotal = source["valuesTotal"];
+	    }
+	}
 	export class WorkloadChangeMarker {
 	    kind: string;
 	    namespace: string;
@@ -2524,6 +2546,7 @@ export namespace model {
 	    summary: string;
 	    areas?: string[];
 	    objectName?: string;
+	    helm?: HelmUpgradeLink;
 	
 	    static createFrom(source: any = {}) {
 	        return new WorkloadChangeMarker(source);
@@ -2540,7 +2563,26 @@ export namespace model {
 	        this.summary = source["summary"];
 	        this.areas = source["areas"];
 	        this.objectName = source["objectName"];
+	        this.helm = this.convertValues(source["helm"], HelmUpgradeLink);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ScopeTarget {
 	    ref: ObjectRef;
@@ -3283,6 +3325,7 @@ export namespace model {
 	        this.health = source["health"];
 	    }
 	}
+	
 	
 	export class Hypothesis {
 	    label: string;
