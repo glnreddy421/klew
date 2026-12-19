@@ -144,3 +144,18 @@ type RevisionCompare struct {
 	// Redacted counts values hidden on either side.
 	Redacted int `json:"redacted,omitempty"`
 }
+
+// HelmReleaseState is the latest revision of a Helm release.
+type HelmReleaseState struct {
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	Revision  int    `json:"revision"`
+	// Status is Helm's, e.g. pending-upgrade.
+	Status string `json:"status"`
+	// Since is when this revision started (Helm's last_deployed).
+	Since       Timestamp `json:"since,omitempty"`
+	Chart       string    `json:"chart,omitempty"`
+	Description string    `json:"description,omitempty"`
+	// LastDeployed is the newest earlier revision that reached deployed, 0 if none.
+	LastDeployed int `json:"lastDeployed,omitempty"`
+}

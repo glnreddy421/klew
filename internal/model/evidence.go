@@ -417,6 +417,9 @@ type EvidenceBundle struct {
 	Target *ScopeTarget `json:"target,omitempty"`
 	// WorkloadChanges holds the latest revision change of each in-scope workload.
 	WorkloadChanges []WorkloadChangeMarker `json:"workloadChanges,omitempty"`
+	// HelmPending lists Helm releases whose latest revision is still
+	// pending-install, -upgrade or -rollback.
+	HelmPending []HelmReleaseState `json:"helmPending,omitempty"`
 	// Resources holds objects listed by generic collectors (built-in ones such
 	// as persistentvolumeclaims, and user-defined ones), keyed by collector
 	// name. Rules read them; they are not sent to the UI or MCP clients.
