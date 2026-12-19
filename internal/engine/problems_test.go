@@ -256,4 +256,39 @@ func TestGenericLeadingSignalNamesWorstProblem(t *testing.T) {
 	if mild.LeadingSignal != "Warning logs" {
 		t.Fatalf("a warning-level problem replaced the leading signal: %+v", mild)
 	}
+	// With nothing leading, even a warning-level problem names the verdict.
+	none := Correlation{}
+	leadWithWorstProblem(&none, []model.Problem{{Object: "Pod/drain-0", Severity: model.SeverityWarning, State: "PodStuckTerminating", Facts: []string{"f"}}})
+	if none.LeadingSignal != "PodStuckTerminating" || none.HypothesisLabel != "PodStuckTerminating on Pod/drain-0" {
+		t.Fatalf("empty leading signal not filled: %+v", none)
+	}
+	healthy := Correlation{HypothesisLabel: HealthyLabel}
+	leadWithWorstProblem(&healthy, []model.Problem{{Object: "Pod/a", Severity: model.SeverityWarning, State: "NoMemoryLimit"}})
+	if healthy.LeadingSignal != "" || healthy.HypothesisLabel != HealthyLabel {
+		t.Fatalf("a healthy verdict was replaced: %+v", healthy)
+	}
+}
+
+func TestNormalEventsAreInfo(t *testing.T) {
+	b := model.EvidenceBundle{Namespace: "ns", Events: []model.EventRecord{
+		{Type: "Normal", Reason: "Created", Message: "Container created", Timestamp: "2026-12-17T12:00:00Z"},
+		{Type: "Normal", Reason: "Killing", Message: "Stopping container c", Timestamp: "2026-12-17T12:00:01Z"},
+		{Type: "Warning", Reason: "Created", Message: "odd but warning", Timestamp: "2026-12-17T12:00:02Z"},
+		{Type: "Normal", Reason: "BackOff", Message: "Back-off restarting", Timestamp: "2026-12-17T12:00:03Z"},
+	}}
+	got := map[string]model.Severity{}
+	for _, e := range BuildTimeline(b) {
+		if e.Type == "event" {
+			got[e.Message] = e.Severity
+		}
+	}
+	want := map[string]model.Severity{
+		"Container created": model.SeverityInfo, "Stopping container c": model.SeverityInfo,
+		"odd but warning": model.SeverityWarning, "Back-off restarting": model.SeverityCritical,
+	}
+	for msg, sev := range want {
+		if got[msg] != sev {
+			t.Errorf("%q severity = %s, want %s", msg, got[msg], sev)
+		}
+	}
 }

@@ -23,6 +23,9 @@ func resourceCollectors() []EvidenceCollector {
 		{Name: "persistentvolumeclaims", Version: "v1", Resource: "persistentvolumeclaims"},
 		{Name: "storageclasses", Group: "storage.k8s.io", Version: "v1", Resource: "storageclasses", ClusterScoped: true, Optional: true},
 		{Name: "persistentvolumes", Version: "v1", Resource: "persistentvolumes", ClusterScoped: true, Optional: true, Limit: MaxResourceLimit, Keep: claimedFromNamespace},
+		// Which node each volume is attached to; rules keep those of this
+		// namespace's volumes.
+		{Name: "volumeattachments", Group: "storage.k8s.io", Version: "v1", Resource: "volumeattachments", ClusterScoped: true, Optional: true, Limit: MaxResourceLimit},
 		// Availability and traffic
 		{Name: "poddisruptionbudgets", Group: "policy", Version: "v1", Resource: "poddisruptionbudgets", Optional: true},
 		{Name: "networkpolicies", Group: "networking.k8s.io", Version: "v1", Resource: "networkpolicies", Optional: true},

@@ -2170,8 +2170,14 @@ export namespace model {
 	    portNames?: string[];
 	    readinessProbe?: string;
 	    livenessProbe?: string;
+	    preStop?: string;
+	    preStopSleepSeconds?: number;
 	    mounts?: string[];
 	    readOnlyRootFS?: boolean;
+	    heapSetting?: string;
+	    heapMi?: number;
+	    heapPercent?: number;
+	    memoryVolumes?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new ContainerStatus(source);
@@ -2206,8 +2212,14 @@ export namespace model {
 	        this.portNames = source["portNames"];
 	        this.readinessProbe = source["readinessProbe"];
 	        this.livenessProbe = source["livenessProbe"];
+	        this.preStop = source["preStop"];
+	        this.preStopSleepSeconds = source["preStopSleepSeconds"];
 	        this.mounts = source["mounts"];
 	        this.readOnlyRootFS = source["readOnlyRootFS"];
+	        this.heapSetting = source["heapSetting"];
+	        this.heapMi = source["heapMi"];
+	        this.heapPercent = source["heapPercent"];
+	        this.memoryVolumes = source["memoryVolumes"];
 	    }
 	}
 	export class TimeRange {
@@ -2850,6 +2862,22 @@ export namespace model {
 	        this.createFailure = source["createFailure"];
 	    }
 	}
+	export class SecretUse {
+	    secret: string;
+	    use: string;
+	    optional?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SecretUse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.secret = source["secret"];
+	        this.use = source["use"];
+	        this.optional = source["optional"];
+	    }
+	}
 	export class PodSummary {
 	    name: string;
 	    namespace: string;
@@ -2870,6 +2898,12 @@ export namespace model {
 	    unschedulable?: string;
 	    nodeSelector?: string;
 	    serviceAccount?: string;
+	    deleteBy?: string;
+	    finalizers?: string[];
+	    gracePeriodSeconds?: number;
+	    secretUses?: SecretUse[];
+	    reason?: string;
+	    message?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PodSummary(source);
@@ -2896,6 +2930,12 @@ export namespace model {
 	        this.unschedulable = source["unschedulable"];
 	        this.nodeSelector = source["nodeSelector"];
 	        this.serviceAccount = source["serviceAccount"];
+	        this.deleteBy = source["deleteBy"];
+	        this.finalizers = source["finalizers"];
+	        this.gracePeriodSeconds = source["gracePeriodSeconds"];
+	        this.secretUses = this.convertValues(source["secretUses"], SecretUse);
+	        this.reason = source["reason"];
+	        this.message = source["message"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2933,6 +2973,7 @@ export namespace model {
 	    labels?: Record<string, string>;
 	    annotations?: Record<string, string>;
 	    rootOwner?: ObjectRef;
+	    strategy?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new WorkloadSummary(source);
@@ -2956,6 +2997,7 @@ export namespace model {
 	        this.labels = source["labels"];
 	        this.annotations = source["annotations"];
 	        this.rootOwner = this.convertValues(source["rootOwner"], ObjectRef);
+	        this.strategy = source["strategy"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -130,6 +130,9 @@ func DefaultCollectors() []EvidenceCollector {
 		NewCollectorWithAccess("nodes", []Access{{Resource: "nodes", Verb: "list", ClusterScoped: true}}, collectNodesStep),
 		NewCollectorWithAccess("node-pods", []Access{list("", "pods")}, collectNodePods),
 		NewCollectorWithAccess("node-oom", []Access{{Resource: "events", Verb: "list", ClusterScoped: true}}, collectNodeOOMEvents),
+		// get on a namespace is authorized in that namespace, so a namespaced
+		// user's RoleBinding can grant it.
+		NewCollectorWithAccess("namespace", []Access{{Resource: "namespaces", Verb: "get"}}, collectNamespace),
 		NewCollector("admission", collectAdmission),
 		NewCollector("metrics", collectMetricsStep),
 		parallelCollector{name: "resources", children: resourceCollectors()},

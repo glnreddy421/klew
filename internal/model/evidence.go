@@ -25,6 +25,16 @@ const (
 	SeverityCritical Severity = "critical"
 )
 
+// EventSeverity tempers a severity derived from an event's reason with the
+// event's own type: a Normal event (Created, Scheduled, Pulled, Killing …)
+// whose reason names no failure is information, not a warning.
+func EventSeverity(eventType string, fromReason Severity) Severity {
+	if eventType == "Normal" && fromReason == SeverityWarning {
+		return SeverityInfo
+	}
+	return fromReason
+}
+
 // KubeContext captures cluster identity at collection time.
 type KubeContext struct {
 	Context   string `json:"context"`
@@ -78,6 +88,9 @@ type WorkloadSummary struct {
 	Labels           map[string]string `json:"labels,omitempty"`
 	Annotations      map[string]string `json:"annotations,omitempty"`
 	RootOwner        *ObjectRef        `json:"rootOwner,omitempty"`
+	// Strategy is a Deployment's rollout strategy: "Recreate", or
+	// "RollingUpdate maxSurge=25% maxUnavailable=25%".
+	Strategy string `json:"strategy,omitempty"`
 }
 
 // PodSummary is a pod under investigation.
@@ -105,6 +118,32 @@ type PodSummary struct {
 	NodeSelector string `json:"nodeSelector,omitempty"`
 	// ServiceAccount is the pod's service account name.
 	ServiceAccount string `json:"serviceAccount,omitempty"`
+	// DeleteBy is the pod's deletionTimestamp: when deletion was requested
+	// plus the grace period, so the time it should be gone. Empty unless the
+	// pod is terminating.
+	DeleteBy Timestamp `json:"deleteBy,omitempty"`
+	// Finalizers are metadata.finalizers, which hold a deleted pod back.
+	Finalizers []string `json:"finalizers,omitempty"`
+	// GracePeriodSeconds is spec.terminationGracePeriodSeconds (Kubernetes
+	// defaults it to 30).
+	GracePeriodSeconds int64 `json:"gracePeriodSeconds,omitempty"`
+	// SecretUses says where the pod uses each Secret it names (never values).
+	SecretUses []SecretUse `json:"secretUses,omitempty"`
+	// Reason and Message are the pod's own status reason and message, set
+	// when the kubelet evicts it, e.g. "Evicted" and "The node was low on
+	// resource: memory. ...".
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// SecretUse is one place a pod needs a Secret.
+type SecretUse struct {
+	Secret string `json:"secret"`
+	// Use reads like "init container wait-db env DB_PASSWORD (key password)",
+	// "volume tls" or "image pull secret".
+	Use string `json:"use"`
+	// Optional references do not stop the pod when the Secret is missing.
+	Optional bool `json:"optional,omitempty"`
 }
 
 // ContainerStatus is container-level state.
@@ -144,11 +183,28 @@ type ContainerStatus struct {
 	// ReadinessProbe and LivenessProbe describe the probe action, e.g. "http-get :8080/healthz".
 	ReadinessProbe string `json:"readinessProbe,omitempty"`
 	LivenessProbe  string `json:"livenessProbe,omitempty"`
+	// PreStop describes the preStop hook, e.g. "sleep 15s" or "exec /drain".
+	PreStop string `json:"preStop,omitempty"`
+	// PreStopSleepSeconds is how long the preStop hook sleeps, when it is a
+	// sleep action or a plain sleep command; 0 when unknown or absent.
+	PreStopSleepSeconds int64 `json:"preStopSleepSeconds,omitempty"`
 	// Mounts are volume mount paths with their volume, e.g. "/data (data)".
 	// The service account token mount is left out.
 	Mounts []string `json:"mounts,omitempty"`
 	// ReadOnlyRootFS is securityContext.readOnlyRootFilesystem.
 	ReadOnlyRootFS bool `json:"readOnlyRootFS,omitempty"`
+	// HeapSetting is a runtime heap cap found in the command, args or a
+	// literal env value, e.g. "-Xmx2g (JAVA_OPTS)". Only the flag is kept,
+	// never the rest of the value.
+	HeapSetting string `json:"heapSetting,omitempty"`
+	// HeapMi is HeapSetting in MiB, when it is an absolute size.
+	HeapMi int64 `json:"heapMi,omitempty"`
+	// HeapPercent is a JVM -XX:MaxRAMPercentage, as a share of the limit.
+	HeapPercent float64 `json:"heapPercent,omitempty"`
+	// MemoryVolumes are mounts of memory-backed emptyDir volumes (tmpfs),
+	// e.g. "/cache (cache, sizeLimit 1Gi)". Files written there count against
+	// the container's memory limit.
+	MemoryVolumes []string `json:"memoryVolumes,omitempty"`
 }
 
 // ReplicaSetSummary links rollout generations.
@@ -232,12 +288,15 @@ type EventRecord struct {
 
 // LogRecord holds container log text.
 type LogRecord struct {
-	PodName       string    `json:"podName"`
-	ContainerName string    `json:"containerName"`
-	Previous      bool      `json:"previous"`
-	Lines         []string  `json:"lines"`
-	Truncated     bool      `json:"truncated"`
-	CollectedAt   Timestamp `json:"collectedAt"`
+	PodName       string   `json:"podName"`
+	ContainerName string   `json:"containerName"`
+	Previous      bool     `json:"previous"`
+	Lines         []string `json:"lines"`
+	// Times holds when the kubelet received each line, one per entry of
+	// Lines; zero when unknown. Rules use it to line errors up with events.
+	Times       []Timestamp `json:"-"`
+	Truncated   bool        `json:"truncated"`
+	CollectedAt Timestamp   `json:"collectedAt"`
 }
 
 // NodeSummary is node pressure and packing context for scheduled pods.

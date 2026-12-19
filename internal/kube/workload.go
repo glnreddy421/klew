@@ -3,7 +3,9 @@ package kube
 import (
 	"context"
 	"fmt"
+	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -338,6 +340,15 @@ func summarizeDeployment(d *appsv1.Deployment) model.WorkloadSummary {
 		Selector:    sel.String(),
 		Labels:      d.Labels,
 		Annotations: d.Annotations,
+		Strategy:    string(d.Spec.Strategy.Type),
+	}
+	if ru := d.Spec.Strategy.RollingUpdate; ru != nil && d.Spec.Strategy.Type == appsv1.RollingUpdateDeploymentStrategyType {
+		if ru.MaxSurge != nil {
+			w.Strategy += " maxSurge=" + ru.MaxSurge.String()
+		}
+		if ru.MaxUnavailable != nil {
+			w.Strategy += " maxUnavailable=" + ru.MaxUnavailable.String()
+		}
 	}
 	for _, c := range d.Status.Conditions {
 		w.Conditions = append(w.Conditions, fmt.Sprintf("%s=%s", c.Type, c.Status))
@@ -383,6 +394,15 @@ func summarizePod(pod corev1.Pod) model.PodSummary {
 		CreatedAt:   model.TimestampFrom(pod.CreationTimestamp.Time),
 
 		ServiceAccount: pod.Spec.ServiceAccountName,
+		Finalizers:     pod.Finalizers,
+		Reason:         pod.Status.Reason,
+		Message:        pod.Status.Message,
+	}
+	if g := pod.Spec.TerminationGracePeriodSeconds; g != nil {
+		ps.GracePeriodSeconds = *g
+	}
+	if pod.DeletionTimestamp != nil {
+		ps.DeleteBy = model.TimestampFrom(pod.DeletionTimestamp.Time)
 	}
 	for _, o := range pod.OwnerReferences {
 		ps.OwnerRefs = append(ps.OwnerRefs, model.ObjectRef{Kind: o.Kind, Name: o.Name, UID: string(o.UID)})
@@ -422,7 +442,9 @@ func summarizePod(pod corev1.Pod) model.PodSummary {
 			ready = false
 		}
 		restarts += cs.RestartCount
-		ps.Containers = append(ps.Containers, containerFromSpec(pod.Name, cs, c))
+		mc := containerFromSpec(pod.Name, cs, c)
+		mc.MemoryVolumes = memoryVolumeMounts(pod, c)
+		ps.Containers = append(ps.Containers, mc)
 	}
 	for _, cond := range pod.Status.Conditions {
 		if cond.Type == corev1.PodScheduled && cond.Status == corev1.ConditionFalse {
@@ -436,6 +458,7 @@ func summarizePod(pod corev1.Pod) model.PodSummary {
 	ps.RestartCount = restarts
 	ps.ConfigMapRefs = podConfigMapNames(pod)
 	ps.SecretRefs = podSecretNames(pod)
+	ps.SecretUses = podSecretUses(pod)
 	ps.PVCRefs = podPVCNames(pod)
 	return ps
 }
@@ -449,6 +472,47 @@ func podConfigMapNames(pod corev1.Pod) []string {
 		}
 		seen[ref.Name] = struct{}{}
 		out = append(out, ref.Name)
+	}
+	return out
+}
+
+// podSecretUses lists where the pod uses each Secret: volumes (including
+// projected ones), env, envFrom and image pull secrets.
+func podSecretUses(pod corev1.Pod) []model.SecretUse {
+	var out []model.SecretUse
+	opt := func(b *bool) bool { return b != nil && *b }
+	for _, v := range pod.Spec.Volumes {
+		if v.Secret != nil {
+			out = append(out, model.SecretUse{Secret: v.Secret.SecretName, Use: "volume " + v.Name, Optional: opt(v.Secret.Optional)})
+		}
+		if v.Projected != nil {
+			for _, src := range v.Projected.Sources {
+				if src.Secret != nil {
+					out = append(out, model.SecretUse{Secret: src.Secret.Name, Use: "projected volume " + v.Name, Optional: opt(src.Secret.Optional)})
+				}
+			}
+		}
+	}
+	containers := func(kind string, cs []corev1.Container) {
+		for _, c := range cs {
+			who := kind + " " + c.Name
+			for _, e := range c.Env {
+				if e.ValueFrom != nil && e.ValueFrom.SecretKeyRef != nil {
+					r := e.ValueFrom.SecretKeyRef
+					out = append(out, model.SecretUse{Secret: r.Name, Use: fmt.Sprintf("%s env %s (key %s)", who, e.Name, r.Key), Optional: opt(r.Optional)})
+				}
+			}
+			for _, ef := range c.EnvFrom {
+				if ef.SecretRef != nil {
+					out = append(out, model.SecretUse{Secret: ef.SecretRef.Name, Use: who + " envFrom", Optional: opt(ef.SecretRef.Optional)})
+				}
+			}
+		}
+	}
+	containers("init container", pod.Spec.InitContainers)
+	containers("container", pod.Spec.Containers)
+	for _, s := range pod.Spec.ImagePullSecrets {
+		out = append(out, model.SecretUse{Secret: s.Name, Use: "image pull secret"})
 	}
 	return out
 }
@@ -509,8 +573,12 @@ func containerFromSpec(podName string, cs corev1.ContainerStatus, c corev1.Conta
 			out.PortNames = append(out.PortNames, fmt.Sprintf("%s=%d", p.Name, p.ContainerPort))
 		}
 	}
+	out.HeapSetting, out.HeapMi, out.HeapPercent = heapSetting(c)
 	out.ReadinessProbe = describeProbe(c.ReadinessProbe)
 	out.LivenessProbe = describeProbe(c.LivenessProbe)
+	if c.Lifecycle != nil {
+		out.PreStop, out.PreStopSleepSeconds = describePreStop(c.Lifecycle.PreStop)
+	}
 	if sc := c.SecurityContext; sc != nil && sc.ReadOnlyRootFilesystem != nil {
 		out.ReadOnlyRootFS = *sc.ReadOnlyRootFilesystem
 	}
@@ -568,6 +636,42 @@ func describeProbe(p *corev1.Probe) string {
 		return "exec " + strings.Join(h.Exec.Command, " ")
 	}
 	return ""
+}
+
+// describePreStop describes a preStop hook and, when it only sleeps, for how
+// long: a sleep action, or an exec of sleep N (directly or via sh -c).
+func describePreStop(h *corev1.LifecycleHandler) (string, int64) {
+	if h == nil {
+		return "", 0
+	}
+	switch {
+	case h.Sleep != nil:
+		return fmt.Sprintf("sleep %ds", h.Sleep.Seconds), h.Sleep.Seconds
+	case h.HTTPGet != nil:
+		return fmt.Sprintf("http-get :%s%s", h.HTTPGet.Port.String(), h.HTTPGet.Path), 0
+	case h.TCPSocket != nil:
+		return "tcp :" + h.TCPSocket.Port.String(), 0
+	case h.Exec != nil:
+		cmd := strings.Join(h.Exec.Command, " ")
+		return "exec " + cmd, sleepSeconds(h.Exec.Command)
+	}
+	return "", 0
+}
+
+// sleepSeconds returns N for a command that only runs sleep N, e.g.
+// ["sleep","15"], ["/bin/sleep","15"] or ["sh","-c","sleep 15"].
+func sleepSeconds(cmd []string) int64 {
+	if len(cmd) == 3 && (path.Base(cmd[0]) == "sh" || path.Base(cmd[0]) == "bash") && cmd[1] == "-c" {
+		cmd = strings.Fields(cmd[2])
+	}
+	if len(cmd) != 2 || path.Base(cmd[0]) != "sleep" {
+		return 0
+	}
+	n, err := strconv.ParseInt(strings.TrimSuffix(cmd[1], "s"), 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 func (col *Collector) collectServices(ctx context.Context, ns string, selectors []labels.Selector, deployNames []string, perms []model.PermissionCheck) []model.ServiceSummary {

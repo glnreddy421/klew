@@ -22,8 +22,8 @@ concurrency:
 jobs:
   # Runs on Linux: macOS runners are often unavailable, and the scan does not
   # need one. CGO_ENABLED=0 lets the desktop packages load without the GTK and
-  # WebKit headers. macOS-only cgo files are not scanned here; Trivy and
-  # Dependabot still check every module the app requires.
+  # WebKit headers. A second step scans the macOS build without the cgo
+  # desktop package; Trivy and Dependabot still check every module.
   govulncheck:
     name: govulncheck
     runs-on: ubuntu-latest
@@ -43,8 +43,19 @@ jobs:
           mkdir -p cmd/klew-desktop/frontend/dist
           [ -e cmd/klew-desktop/frontend/dist/index.html ] || echo '<!doctype html>' > cmd/klew-desktop/frontend/dist/index.html
 
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+
       - name: Reachable vulnerabilities (Go modules and standard library)
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+        run: govulncheck ./...
+
+      # Same scan for the macOS build, so macOS-only pure-Go files (for
+      # example internal/history/sleep_darwin.go) are checked too. The desktop
+      # package needs cgo on macOS and is left out.
+      - name: Reachable vulnerabilities, macOS build
+        env:
+          GOOS: darwin
+        run: govulncheck ./cmd/klew/... ./cmd/klew-stress/... ./internal/...
 
   trivy:
     name: Trivy (vulnerabilities, secrets, misconfig)
