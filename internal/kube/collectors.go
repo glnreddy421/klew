@@ -118,6 +118,7 @@ func DefaultCollectors() []EvidenceCollector {
 	return []EvidenceCollector{
 		NewCollectorWithAccess("workloads", []Access{list("apps", "deployments"), {Group: "apps", Resource: "deployments", Verb: "get"}}, collectWorkloads),
 		NewCollectorWithAccess("changes", []Access{list("apps", "replicasets")}, collectChanges),
+		NewCollector(helmCollectorName, collectHelmPending),
 		NewCollectorWithAccess("replicasets", []Access{list("apps", "replicasets")}, collectReplicaSets),
 		NewCollectorWithAccess("pods", []Access{list("", "pods")}, collectPods),
 		NewCollectorWithAccess("jobs", []Access{list("batch", "jobs")}, collectJobs),

@@ -88,6 +88,9 @@ func BuildTimeline(b model.EvidenceBundle) []model.TimelineEvent {
 			ev.Timestamp = m.Time
 			ev.Reason = changeReason(m)
 			ev.Message = fmt.Sprintf("%s rev %d: %s", m.Name, m.Revision, m.Summary)
+			if h := helmPhrase(m.Helm); h != "" {
+				ev.Message += ", " + h
+			}
 		}
 		events = append(events, ev)
 	}

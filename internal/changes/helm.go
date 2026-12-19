@@ -149,3 +149,53 @@ func MergeHelm(wc *model.WorkloadChanges, helm []model.WorkloadChange) {
 	})
 	finish(wc)
 }
+
+// maxLinkedValues caps the value paths named on a linked Helm upgrade.
+const maxLinkedValues = 5
+
+// LinkHelm attaches to m the Helm upgrade of release that caused its rollout:
+// the revision deployed within helmMatchWindow of the rollout. It names the
+// changed value paths (never their values) and a chart version change. m is
+// left alone when no revision matches.
+func LinkHelm(m *model.WorkloadChangeMarker, namespace, release string, revs []HelmRevision) {
+	if m == nil || release == "" || len(revs) == 0 {
+		return
+	}
+	at := m.Time.Time()
+	if at.IsZero() {
+		return
+	}
+	var best *model.WorkloadChange
+	var bestGap time.Duration
+	hist := HelmChanges(revs)
+	for i := range hist {
+		h := &hist[i]
+		if h.HelmRevision == nil {
+			continue
+		}
+		gap := h.Time.Time().Sub(at)
+		if gap < 0 {
+			gap = -gap
+		}
+		if gap <= helmMatchWindow && (best == nil || gap < bestGap) {
+			best, bestGap = h, gap
+		}
+	}
+	if best == nil {
+		return
+	}
+	link := &model.HelmUpgradeLink{Release: release, Namespace: namespace, Revision: *best.HelmRevision}
+	for _, d := range best.Diffs {
+		switch d.Area {
+		case AreaChart:
+			link.Chart = d.After
+		case AreaValues:
+			link.ValuesTotal++
+			if len(link.Values) < maxLinkedValues {
+				link.Values = append(link.Values, strings.TrimPrefix(d.Path, "values."))
+			}
+		}
+	}
+	sort.Strings(link.Values)
+	m.Helm = link
+}

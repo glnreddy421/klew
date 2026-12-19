@@ -73,6 +73,7 @@ func DefaultRules() []Rule {
 		findingRule("service-selects-other-workload", serviceOwnerFindings),
 		findingRule("hpa-target-missing", hpaTargetFindings),
 		findingRule("node-packing", nodePackingFindings),
+		findingRule("helm-release-stuck", helmStuckFindings),
 	}
 	rules = append(rules, workloadRules()...)
 	return append(rules, resourceRules()...)

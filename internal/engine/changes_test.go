@@ -91,3 +91,46 @@ func TestRolloutTimelineEnrichedAndInChain(t *testing.T) {
 		t.Fatalf("change should lead the chain before the failure: %q", chain)
 	}
 }
+
+func TestPinChangeNamesHelmUpgrade(t *testing.T) {
+	now := time.Date(2026, 10, 21, 21, 0, 0, 0, time.UTC)
+	m := marker("shop-api", 4, now.Add(-5*time.Minute), "env")
+	m.Helm = &model.HelmUpgradeLink{Release: "shop", Revision: 7, Chart: "shop 1.1.0",
+		Values: []string{"env.DATABASE_URL", "image.tag"}, ValuesTotal: 3}
+	pin := PinChange([]model.WorkloadChangeMarker{m}, nil, now, 15*time.Minute)
+	want := "shop-api changed 5m ago: rev 4 (env), from Helm upgrade shop rev 7 (chart shop 1.1.0; values: env.DATABASE_URL, image.tag +1 more)"
+	if pin == nil || pin.Text != want {
+		t.Fatalf("pin = %q\nwant %q", pin.Text, want)
+	}
+}
+
+func TestPinChangeHelmUpgradeWithoutDiffs(t *testing.T) {
+	now := time.Date(2026, 10, 21, 21, 0, 0, 0, time.UTC)
+	m := marker("shop-api", 4, now.Add(-5*time.Minute), "image")
+	m.Helm = &model.HelmUpgradeLink{Release: "shop", Revision: 7}
+	pin := PinChange([]model.WorkloadChangeMarker{m}, nil, now, 15*time.Minute)
+	if pin == nil || !strings.HasSuffix(pin.Text, ", from Helm upgrade shop rev 7") {
+		t.Fatalf("pin = %+v", pin)
+	}
+}
+
+func TestTimelineRolloutNamesHelmUpgrade(t *testing.T) {
+	at := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	b := model.EvidenceBundle{
+		ReplicaSets: []model.ReplicaSetSummary{{Name: "orders-api-rs", Namespace: "helm-demo", CreatedAt: model.TimestampFrom(at), DeploymentOwner: "orders-api"}},
+		WorkloadChanges: []model.WorkloadChangeMarker{{
+			Kind: "Deployment", Name: "orders-api", Namespace: "helm-demo", Revision: 2, Time: model.TimestampFrom(at),
+			Source: model.ChangeSourceRollout, Summary: "env DATABASE_URL", Areas: []string{"env"}, ObjectName: "orders-api-rs",
+			Helm: &model.HelmUpgradeLink{Release: "orders", Revision: 2, Values: []string{"env.DATABASE_URL"}, ValuesTotal: 1},
+		}},
+	}
+	for _, e := range BuildTimeline(b) {
+		if e.Type == "rollout" {
+			if want := "orders-api rev 2: env DATABASE_URL, from Helm upgrade orders rev 2 (values: env.DATABASE_URL)"; e.Message != want {
+				t.Fatalf("message = %q\nwant %q", e.Message, want)
+			}
+			return
+		}
+	}
+	t.Fatal("no rollout entry")
+}

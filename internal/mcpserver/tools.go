@@ -413,6 +413,12 @@ func (sh shaper) summarize(id string, st model.InvestigationState) investigateOu
 	if pc := st.PinnedChange; pc != nil {
 		cp := *pc
 		cp.Text = clean(cp.Text)
+		if h := cp.Change.Helm; h != nil {
+			hc := *h
+			hc.Values = mapSlice(h.Values, clean)
+			hc.Chart = clean(h.Chart)
+			cp.Change.Helm = &hc
+		}
 		out.PinnedChange = &cp
 	}
 	for _, c := range st.Snapshot.Coverage {
