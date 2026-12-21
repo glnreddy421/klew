@@ -137,7 +137,7 @@ export function DebugCommandDialog({ open, pod, namespace, containers = [], clus
                 type="text"
                 className="debug-custom-image mono"
                 value={customImage}
-                placeholder="registry.example.com/tools:1.0"
+                placeholder="image:tag"
                 spellCheck={false}
                 onFocus={() => setImageChoice(CUSTOM_IMAGE)}
                 onChange={(e) => setCustomImage(e.target.value)}
