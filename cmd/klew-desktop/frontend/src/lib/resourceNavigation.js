@@ -5,8 +5,20 @@ export const CATEGORY_OVERVIEW_KIND = '__overview__'
 
 export const CATEGORY_OVERVIEW_GROUPS = new Set(['workloads'])
 
+/** Virtual kind id for the Debug containers page under Workloads. */
+export const CATEGORY_DEBUG_KIND = '__debug__'
+
 export function isCategoryOverview(kind) {
   return kind === CATEGORY_OVERVIEW_KIND
+}
+
+export function isCategoryDebug(kind) {
+  return kind === CATEGORY_DEBUG_KIND
+}
+
+/** True for nav pages that are not a Kubernetes kind (Overview, Debug containers). */
+export function isVirtualKind(kind) {
+  return isCategoryOverview(kind) || isCategoryDebug(kind)
 }
 
 export function categorySupportsOverview(categoryId) {
@@ -61,7 +73,7 @@ export function visibleCategories(tree, showEmpty) {
  * Entity rows for a selected group + resource kind.
  */
 export function entitiesForKind(tree, groupId, kind, resourceId) {
-  if (!tree || !groupId || !kind || isCategoryOverview(kind)) return []
+  if (!tree || !groupId || !kind || isVirtualKind(kind)) return []
   const cat = tree.categories.find((c) => c.id === groupId)
   if (!cat) return []
   const kindGroup = cat.kinds.find((k) =>
@@ -124,10 +136,10 @@ export function pickDefaultKindSelection(tree, showEmpty) {
  */
 export function resolveKindSelection(tree, prev, showEmpty) {
   const { groupId, kind, resourceId } = prev || {}
-  if (groupId && isCategoryOverview(kind)) {
+  if (groupId && isVirtualKind(kind)) {
     const cat = tree?.categories?.find((c) => c.id === groupId)
     if (cat && categorySupportsOverview(groupId)) {
-      return { groupId, kind: CATEGORY_OVERVIEW_KIND, resourceId: null }
+      return { groupId, kind, resourceId: null }
     }
   }
   if (groupId && kind) {
@@ -147,6 +159,7 @@ export function resolveKindSelection(tree, prev, showEmpty) {
  */
 export function entitySearchPlaceholder(kind, label) {
   if (isCategoryOverview(kind)) return 'Overview'
+  if (isCategoryDebug(kind)) return 'Debug containers'
   if (label) return `Search ${label.toLowerCase()}…`
   if (!kind) return 'Search resources…'
   return `Search ${kindDisplayLabel(kind).toLowerCase()}…`

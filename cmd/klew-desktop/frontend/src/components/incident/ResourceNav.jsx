@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { getKindCountDisplay, resourceMetadataTitle } from '../../lib/resourceCatalog.js'
 import {
+  CATEGORY_DEBUG_KIND,
   categorySupportsOverview,
   filterCategoriesByQuery,
+  isCategoryDebug,
   isCategoryOverview,
 } from '../../lib/resourceNavigation.js'
 import { resourceCategoryToneClass } from '../../lib/resourceCategoryIcons.js'
@@ -43,6 +45,7 @@ function ResourceKindList({
 }) {
   const activeInGroup = selectedGroupId === category.id
   const overviewSelected = activeInGroup && isCategoryOverview(selectedKind)
+  const debugSelected = activeInGroup && isCategoryDebug(selectedKind)
   const toneClass = resourceCategoryToneClass(category.id)
 
   return (
@@ -64,9 +67,28 @@ function ResourceKindList({
           </button>
         </li>
       )}
+      {!filtering && categorySupportsOverview(category.id) && (
+        <li>
+          <button
+            type="button"
+            className={[
+              'resource-nav-kind-row',
+              'resource-nav-overview-row',
+              debugSelected ? 'selected' : '',
+            ].filter(Boolean).join(' ')}
+            aria-selected={debugSelected}
+            title="Ephemeral (debug) containers across the cluster"
+            onClick={() => onSelectOverview?.(category.id, CATEGORY_DEBUG_KIND)}
+          >
+            {debugSelected && <span className="resource-nav-kind-indicator" aria-hidden="true" />}
+            <span className="resource-nav-kind-label">Debug containers</span>
+          </button>
+        </li>
+      )}
       {category.kinds.map((kindGroup) => {
         const selected = activeInGroup
           && !overviewSelected
+          && !debugSelected
           && selectedKind === kindGroup.kind
           && (!selectedResourceId || selectedResourceId === kindGroup.resourceId)
         const count = countLabel(kindGroup, countsLoading)

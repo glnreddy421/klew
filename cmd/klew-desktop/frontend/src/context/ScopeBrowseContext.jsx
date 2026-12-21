@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo } from 'react'
 import { buildCatalogScopeTree, catalogTreeSignature } from '../lib/resourceCatalog.js'
-import { isCategoryOverview, visibleCategories } from '../lib/resourceNavigation.js'
+import { isVirtualKind, visibleCategories } from '../lib/resourceNavigation.js'
 import { useResourceNavigation } from '../hooks/useResourceNavigation.js'
 import { useCatalogEntities } from '../hooks/useCatalogEntities.js'
 import { clusterScopeKey, useLazyResourceCounts } from '../hooks/useLazyResourceCounts.js'
@@ -46,7 +46,7 @@ export function ScopeBrowseProvider({
     memoryKey: cluster?.selectedContext || cluster?.currentContext || '',
   })
 
-  const isOverviewSelected = isCategoryOverview(nav.selectedKind)
+  const isOverviewSelected = isVirtualKind(nav.selectedKind)
   const investigationEntities = nav.entities
   const kindGroup = nav.selectedKindGroup
   const canLazyLoad = !isOverviewSelected && canLoadCatalogEntities(kindGroup)

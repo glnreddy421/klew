@@ -14,6 +14,8 @@ import { resolveInspectRef } from '../../lib/inspectEnrich.js'
 import { canStreamKind, streamLogsTitle } from '../../lib/logStream.js'
 import { useLogStreamActions } from '../../context/LogStreamContext.jsx'
 import { InspectorManifestProvider } from '../../context/InspectorManifestContext.jsx'
+import { DebugCommandDialog } from '../debug/DebugCommandDialog.jsx'
+import { parseInspectContainers } from '../../lib/inspectContainers.js'
 import {
   canStepInspectHistory,
   EMPTY_INSPECT_HISTORY,
@@ -108,6 +110,23 @@ export function InspectorPanel({
     const t = resolvePodLogsTarget(inspectRow, workbench?.view)
     return t?.containers || []
   }, [inspectRow, workbench?.view])
+
+  const [debugOpen, setDebugOpen] = useState(false)
+  const debugPod = useMemo(
+    () => (inspectRow?.kind === 'Pod' && inspectRow?.name && scope.namespace
+      ? { name: inspectRow.name, namespace: scope.namespace }
+      : null),
+    [inspectRow?.kind, inspectRow?.name, scope.namespace],
+  )
+  const debugContainers = useMemo(() => {
+    const sections = (inspect?.groups || []).find((g) => g.id === 'containers')?.sections
+    const parsed = sections ? parseInspectContainers(sections).containers : []
+    if (parsed.length) return parsed
+    return podStreamContainers.filter((c) => !c.init)
+  }, [inspect?.groups, podStreamContainers])
+  useEffect(() => {
+    if (!debugPod) setDebugOpen(false)
+  }, [debugPod])
 
   const logStreamActions = useLogStreamActions()
   const streamResource = useMemo(() => {
@@ -211,6 +230,7 @@ export function InspectorPanel({
           investigateEnabled={Boolean(onInvestigate && inspectRow?.kind && inspectRow?.name && investigate.ok)}
           investigateTitle={investigate.title}
           onInvestigate={() => onInvestigate?.(inspectRow)}
+          onDebug={debugPod ? () => setDebugOpen(true) : undefined}
           streamLogsEnabled={Boolean(streamResource)}
           streamLogsTitle={streamResource ? streamLogsTitle(streamResource.kind, streamResource.name) : ''}
           onStreamLogs={
@@ -234,6 +254,14 @@ export function InspectorPanel({
           </InspectorManifestProvider>
         </div>
       </div>
+      <DebugCommandDialog
+        open={debugOpen && Boolean(debugPod)}
+        pod={debugPod?.name}
+        namespace={debugPod?.namespace}
+        containers={debugContainers}
+        cluster={cluster || workbench?.cluster}
+        onClose={() => setDebugOpen(false)}
+      />
     </>
   )
 }

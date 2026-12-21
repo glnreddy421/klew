@@ -81,6 +81,7 @@ All you need is a working kubeconfig (`~/.kube/config` or `KUBECONFIG`). Klew ac
 - **Resources** — a full read-only cluster catalog with a live inspector, connection trace, and manifest view. Works without an investigation.
 - **Graph** — ingress → service → workload → pod relationships, colored by health.
 - **Event history** — Kubernetes keeps Events for about an hour; Klew records them locally while it runs, so you can see what happened before you started looking.
+- **Debug** — open a pod and choose **Debug** to build a `kubectl debug` command (target container, a debug image or your own, debug a copy of the pod, shell) to copy into your terminal; Klew never runs it. **Workloads → Debug containers** lists every ephemeral container in the cluster, including finished ones. See [docs/debug.md](docs/debug.md).
 - **Live logs** — select pods, workloads or Services and stream their logs together, stern-style: one merged, time-ordered stream with a colour per pod. Workloads follow their selector, so new pods join. Works with or without an investigation.
 - **Built in** — cluster terminal pinned to the active context, and one window per cluster.
 - **Extensible** — add your own checks as YAML and CEL; they apply in all three front ends. See [Extensions](#extensions).
@@ -151,7 +152,7 @@ Everything happens on **Resources**, which has two modes.
 2. Optionally pick a **Target**: **All resources** in the namespace, or any resources in it (searchable, grouped by type). Untick **Logs** to investigate without reading container logs.
 3. Click **Investigate**. The results open as tabs on the same screen (**Overview, Patterns, Failures, Evidence, Graph**) and update as signals arrive.
 
-You can also select any resource in the table and click **Investigate** in the inspector to investigate exactly that object. Switch back to **Watch** to keep browsing; the investigation keeps running until you click **Stop**.
+You can also select any resource in the table and click **Investigate** in the inspector to investigate exactly that object. On a pod, **Debug** in the inspector builds a `kubectl debug` command for you to run ([docs/debug.md](docs/debug.md)). Switch back to **Watch** to keep browsing; the investigation keeps running until you click **Stop**.
 
 > **The namespace is the boundary.** Klew investigates workloads inside the selected namespace.
 
@@ -344,7 +345,7 @@ Where extensions live, the built-in collectors and rules, and how findings affec
 
 ## Security and privacy
 
-- **Read-only.** Klew lists, gets, and watches. It has no code path that creates, updates, patches, scales, execs into, or deletes anything, and it never runs the commands it suggests. The desktop app's terminal is an ordinary shell that you drive.
+- **Read-only.** Klew lists, gets, and watches. It has no code path that creates, updates, patches, scales, execs into, or deletes anything, and it never runs the commands it suggests, including the `kubectl debug` commands it builds. The desktop app's terminal is an ordinary shell that you drive.
 - **Your RBAC.** Klew sees only what your kubeconfig credentials can. Anything it could not check is reported as not checked, not as healthy.
 - **No Secret values.** Secrets appear as type, key names, and sizes only.
 - **No telemetry and no account.** Klew connects to the Kubernetes API servers in your kubeconfig (through your proxy settings, if any). Other network use is limited to downloading a version-matched `kubectl` from `dl.k8s.io` when your cluster needs one, fetching UI fonts from Google Fonts (cached locally), and the desktop app checking GitHub's releases API for a newer version shortly after launch and from **Check for updates**. That check sends only a `Klew/<version>` user agent, nothing about you or your clusters. When it finds a newer release, the app downloads that release's zip and checksum file from GitHub to update itself. `klew mcp` makes none of these calls.

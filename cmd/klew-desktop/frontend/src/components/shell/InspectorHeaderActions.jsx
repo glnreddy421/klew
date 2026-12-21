@@ -13,6 +13,7 @@ export function InspectorHeaderActions({
   streamLogsEnabled = false,
   streamLogsTitle = '',
   onStreamLogs,
+  onDebug,
 }) {
   const [open, setOpen] = useState(false)
   const [containerMenuOpen, setContainerMenuOpen] = useState(false)
@@ -87,6 +88,17 @@ export function InspectorHeaderActions({
           aria-label={investigateTitle}
         >
           <InvestigateIcon size={14} />
+        </button>
+      )}
+      {onDebug && (
+        <button
+          type="button"
+          className="explorer-collapse-btn inspector-debug-btn"
+          onClick={onDebug}
+          title="Debug: build a kubectl debug command for this pod"
+          aria-label="Debug pod"
+        >
+          <DebugGlyph />
         </button>
       )}
       {onStreamLogs && (
@@ -236,6 +248,17 @@ function CloseIcon() {
   return (
     <InspectorIcon strokeWidth="1.85">
       <path d="M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5" />
+    </InspectorIcon>
+  )
+}
+
+function DebugGlyph() {
+  return (
+    <InspectorIcon>
+      <rect x="5" y="5.25" width="6" height="7.5" rx="3" />
+      <path d="M8 7.5v5.25" />
+      <path d="M6.25 4 5.25 2.75M9.75 4l1-1.25" />
+      <path d="M5 8H2.75M11 8h2.25M5.2 10.75l-2 1.25M10.8 10.75l2 1.25M5.2 6.1 3.25 5M10.8 6.1 12.75 5" />
     </InspectorIcon>
   )
 }

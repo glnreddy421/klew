@@ -4,6 +4,11 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 
 ## [Unreleased]
 
+### Desktop
+
+- **Debug a pod** — a **Debug** button in the inspector for pods builds a `kubectl debug` command to copy and run yourself: pick the target container (the failing one by default), a debug image (netshoot, busybox, alpine, ubuntu or your own), the shell, and whether to debug a copy of the pod (`--copy-to`, with `--share-processes`) so the original stays untouched. The command follows kubectl's rules: `--target` is left out with `--copy-to`, which kubectl rejects. A note explains that an ephemeral container is a write that needs `patch pods/ephemeralcontainers` and cannot be removed once added, and Klew shows whether you have that permission (or `create pods` for a copy). Klew never runs the command.
+- **Debug containers** — a new page under **Workloads** lists every ephemeral (debug) container on pods you can list: namespace, pod, container, image, target, state, start time, and exit code or reason for finished ones, which stay on the pod until it is deleted. Filter by namespace, state or name, and click a row to open the pod. It refreshes every 30 seconds while the window is visible. Without permission to list pods in every namespace it checks the namespaces in your browse scope instead and says so; very large clusters stop after 20,000 pods, also with a note.
+
 ### Investigations
 
 - **Stuck deletions** — a namespace Terminating for more than five minutes is now a problem, with the conditions that say why: an unavailable aggregated API (APIService) that blocks discovery, the resources still remaining, and the finalizers holding them. Pods still Terminating five minutes after their grace period, and any collected object (including those from your own collectors) deleted but held by finalizers, are reported too, with what each well-known finalizer waits for: a pod still using a claim, a volume still bound, dependents of a foreground delete, or a node that is NotReady. Klew now reads the investigated Namespace object, which needs `get namespaces`; a RoleBinding in that namespace can grant it.

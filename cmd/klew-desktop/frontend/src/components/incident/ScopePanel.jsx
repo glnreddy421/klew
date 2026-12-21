@@ -2,10 +2,12 @@ import { useMemo, useEffect } from 'react'
 import { buildCatalogScopeTree, catalogTreeSignature, isAccessDenied } from '../../lib/resourceCatalog.js'
 import {
   entitySearchPlaceholder,
-  isCategoryOverview,
+  isCategoryDebug,
+  isVirtualKind,
   visibleCategories,
 } from '../../lib/resourceNavigation.js'
 import { WorkloadOverviewPanel } from '../workloads/WorkloadOverviewPanel.jsx'
+import { DebugContainersPanel } from '../debug/DebugContainersPanel.jsx'
 import { useResourceNavigation } from '../../hooks/useResourceNavigation.js'
 import { useCatalogEntities } from '../../hooks/useCatalogEntities.js'
 import { clusterScopeKey, useLazyResourceCounts } from '../../hooks/useLazyResourceCounts.js'
@@ -101,11 +103,14 @@ export function ScopePanel({
     })
   }, [nav.selectedGroupId, nav.selectedKind, nav.selectedResourceId, entityChangeSig, onKindChange])
 
-  const isOverview = isCategoryOverview(nav.selectedKind)
+  // Overview and Debug containers are pages, not kinds: no entity list or search.
+  const isOverview = isVirtualKind(nav.selectedKind)
+  const isDebug = isCategoryDebug(nav.selectedKind)
   const workloadKindGroups = useMemo(
     () => tree?.categories?.find((c) => c.id === 'workloads')?.kinds || [],
     [tree],
   )
+  const podKindGroup = workloadKindGroups.find((k) => k.kind === 'Pod') || null
   const searchPlaceholder = entitySearchPlaceholder(nav.selectedKind, effectiveKindGroup?.label)
   const catalogPending = catalogLoading || catalogEnriching
   const entitiesLoading = lazy.loading && canLazyLoad && displayEntities.length === 0
@@ -260,7 +265,14 @@ export function ScopePanel({
             countsLoading={catalogEnriching}
           />
         )}
-        {isOverview ? (
+        {isDebug ? (
+          <DebugContainersPanel
+            cluster={cluster}
+            browseScope={browseScope}
+            onInspect={onInspect}
+            onBrowsePods={podKindGroup ? () => nav.selectKind('workloads', podKindGroup.kind, podKindGroup.resourceId) : undefined}
+          />
+        ) : isOverview ? (
           <WorkloadOverviewPanel
             cluster={cluster}
             browseScope={browseScope}
@@ -341,7 +353,7 @@ function useScopePanelState({
 
   const navBase = useResourceNavigation(baseTree, { enabled })
 
-  const isOverviewSelected = isCategoryOverview(navBase.selectedKind)
+  const isOverviewSelected = isVirtualKind(navBase.selectedKind)
   const investigationEntities = navBase.entities
   const kindGroup = navBase.selectedKindGroup
   const canLazyLoad = !isOverviewSelected && canLoadCatalogEntities(kindGroup)

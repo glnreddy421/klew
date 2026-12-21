@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CATEGORY_DEBUG_KIND,
   CATEGORY_OVERVIEW_KIND,
   entitiesForKind,
+  entitySearchPlaceholder,
+  isVirtualKind,
   filterCategoriesByQuery,
   filterEntitiesBySearch,
   pickDefaultKindSelection,
@@ -121,6 +124,18 @@ describe('resourceNavigation', () => {
       kind: CATEGORY_OVERVIEW_KIND,
       resourceId: null,
     })
+  })
+
+  it('keeps the Debug containers page after tree refresh and lists no entities', () => {
+    expect(resolveKindSelection(sampleTree, { groupId: 'workloads', kind: CATEGORY_DEBUG_KIND }, false)).toEqual({
+      groupId: 'workloads',
+      kind: CATEGORY_DEBUG_KIND,
+      resourceId: null,
+    })
+    expect(entitiesForKind(sampleTree, 'workloads', CATEGORY_DEBUG_KIND)).toEqual([])
+    expect(isVirtualKind(CATEGORY_DEBUG_KIND)).toBe(true)
+    expect(isVirtualKind('Pod')).toBe(false)
+    expect(entitySearchPlaceholder(CATEGORY_DEBUG_KIND)).toBe('Debug containers')
   })
 
   it('keeps valid empty built-in selection', () => {
