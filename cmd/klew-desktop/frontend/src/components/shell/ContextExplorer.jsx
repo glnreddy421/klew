@@ -1,3 +1,4 @@
+import { AppVersion } from '../AppVersion.jsx'
 import { useMemo } from 'react'
 import {
   ResourcesExplorer,
@@ -141,6 +142,7 @@ export function ContextExplorer({
       <div className="explorer-scroll">
         {content}
       </div>
+      <AppVersion className="explorer-version" />
     </aside>
   )
 }

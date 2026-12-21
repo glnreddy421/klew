@@ -24202,3 +24202,41 @@ a {
 .debug-empty p {
   margin: 0 0 10px;
 }
+
+/* Running version in small print at the bottom of the explorer and Home. */
+.app-version {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-muted);
+  opacity: 0.75;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+  user-select: text;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-version:hover {
+  opacity: 1;
+}
+
+.app-version.is-dev {
+  color: var(--warn);
+}
+
+.explorer-version {
+  flex-shrink: 0;
+  padding: 6px 12px 8px;
+}
+
+.klew-start-version {
+  flex-shrink: 0;
+  margin-top: auto;
+  padding: 16px 0 10px;
+  text-align: center;
+}
+
+.klew-start.is-tiles .klew-start-version {
+  margin-top: 0;
+}
