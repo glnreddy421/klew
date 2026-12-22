@@ -866,6 +866,100 @@ export namespace kube {
 	
 	
 	
+	export class DebugAccess {
+	    ephemeral: string;
+	    copy: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DebugAccess(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ephemeral = source["ephemeral"];
+	        this.copy = source["copy"];
+	        this.error = source["error"];
+	    }
+	}
+	export class DebugContainer {
+	    namespace: string;
+	    pod: string;
+	    podUid?: string;
+	    name: string;
+	    image: string;
+	    target?: string;
+	    state: string;
+	    startedAt?: string;
+	    finishedAt?: string;
+	    exitCode?: number;
+	    reason?: string;
+	    message?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DebugContainer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.namespace = source["namespace"];
+	        this.pod = source["pod"];
+	        this.podUid = source["podUid"];
+	        this.name = source["name"];
+	        this.image = source["image"];
+	        this.target = source["target"];
+	        this.state = source["state"];
+	        this.startedAt = source["startedAt"];
+	        this.finishedAt = source["finishedAt"];
+	        this.exitCode = source["exitCode"];
+	        this.reason = source["reason"];
+	        this.message = source["message"];
+	    }
+	}
+	export class DebugContainerList {
+	    items: DebugContainer[];
+	    total: number;
+	    podsScanned: number;
+	    truncated?: boolean;
+	    allNamespaces: boolean;
+	    deniedNamespaces?: string[];
+	    accessState: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DebugContainerList(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], DebugContainer);
+	        this.total = source["total"];
+	        this.podsScanned = source["podsScanned"];
+	        this.truncated = source["truncated"];
+	        this.allNamespaces = source["allNamespaces"];
+	        this.deniedNamespaces = source["deniedNamespaces"];
+	        this.accessState = source["accessState"];
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class KubectlInfo {
 	    activePath: string;
 	    bundledPath: string;
@@ -1136,6 +1230,42 @@ export namespace main {
 	        this.includeCounts = source["includeCounts"];
 	        this.countResourceIds = source["countResourceIds"];
 	        this.refresh = source["refresh"];
+	    }
+	}
+	export class DebugAccessOptions {
+	    namespace: string;
+	    kubeconfig: string;
+	    context: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DebugAccessOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.namespace = source["namespace"];
+	        this.kubeconfig = source["kubeconfig"];
+	        this.context = source["context"];
+	    }
+	}
+	export class DebugContainersOptions {
+	    namespace: string;
+	    allNamespaces: boolean;
+	    namespaces: string[];
+	    kubeconfig: string;
+	    context: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DebugContainersOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.namespace = source["namespace"];
+	        this.allNamespaces = source["allNamespaces"];
+	        this.namespaces = source["namespaces"];
+	        this.kubeconfig = source["kubeconfig"];
+	        this.context = source["context"];
 	    }
 	}
 	export class DiscoverOptions {
@@ -2220,6 +2350,26 @@ export namespace model {
 	        this.heapMi = source["heapMi"];
 	        this.heapPercent = source["heapPercent"];
 	        this.memoryVolumes = source["memoryVolumes"];
+	    }
+	}
+	export class ContainerUsage {
+	    Pod: string;
+	    Container: string;
+	    CPUUsageM: number;
+	    MemUsageMi: number;
+	    Window: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ContainerUsage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Pod = source["Pod"];
+	        this.Container = source["Container"];
+	        this.CPUUsageM = source["CPUUsageM"];
+	        this.MemUsageMi = source["MemUsageMi"];
+	        this.Window = source["Window"];
 	    }
 	}
 	export class TimeRange {
@@ -4266,6 +4416,7 @@ export namespace model {
 		    return a;
 		}
 	}
+	
 	
 	
 	

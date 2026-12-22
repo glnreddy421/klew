@@ -46,6 +46,10 @@ export function GetClusterStatus() {
   return window['go']['main']['App']['GetClusterStatus']();
 }
 
+export function GetDebugAccess(arg1) {
+  return window['go']['main']['App']['GetDebugAccess'](arg1);
+}
+
 export function GetEventHistorySettings() {
   return window['go']['main']['App']['GetEventHistorySettings']();
 }
@@ -108,6 +112,10 @@ export function LinkExtensionFolder() {
 
 export function ListCatalogEntities(arg1) {
   return window['go']['main']['App']['ListCatalogEntities'](arg1);
+}
+
+export function ListDebugContainers(arg1) {
+  return window['go']['main']['App']['ListDebugContainers'](arg1);
 }
 
 export function ListLogStreams() {

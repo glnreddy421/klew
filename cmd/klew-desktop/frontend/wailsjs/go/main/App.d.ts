@@ -32,6 +32,8 @@ export function GetCluster():Promise<kube.ClusterState>;
 
 export function GetClusterStatus():Promise<kube.ClusterStatus>;
 
+export function GetDebugAccess(arg1:main.DebugAccessOptions):Promise<kube.DebugAccess>;
+
 export function GetEventHistorySettings():Promise<main.EventHistorySettings>;
 
 export function GetEventHistoryStatus(arg1:Array<string>):Promise<Array<history.ContextStatus>>;
@@ -63,6 +65,8 @@ export function InvestigationTargets(arg1:main.DiscoverOptions):Promise<model.Ta
 export function LinkExtensionFolder():Promise<main.ExtensionsView>;
 
 export function ListCatalogEntities(arg1:main.ListCatalogEntitiesOptions):Promise<model.CatalogEntityList>;
+
+export function ListDebugContainers(arg1:main.DebugContainersOptions):Promise<kube.DebugContainerList>;
 
 export function ListLogStreams():Promise<Array<logstream.Status>>;
 

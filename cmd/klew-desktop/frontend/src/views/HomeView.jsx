@@ -1,3 +1,4 @@
+import { AppVersion } from '../components/AppVersion.jsx'
 import { useMemo, useRef, useState } from 'react'
 import { ClusterHomeList } from '../components/ClusterHomeList.jsx'
 import { BrailleWordmark } from '../components/BrailleWordmark.jsx'
@@ -233,7 +234,7 @@ export function HomeView({
         onOpenProxySettings={onOpenProxySettings}
         layout={tiles ? 'tiles' : 'list'}
       />
-
+      <AppVersion className="klew-start-version" />
     </section>
   )
 }

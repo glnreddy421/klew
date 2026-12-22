@@ -1,4 +1,6 @@
-import { metricToneFromPct } from '../../lib/metricDisplay.js'
+import { fmtCpuCores, metricToneFromPct } from '../../lib/metricDisplay.js'
+import { fmtMem } from '../../lib/investigationViews.js'
+import { UsageTrendChart } from './UsageTrendChart.jsx'
 
 function MetricIcon({ kind }) {
   if (kind === 'memory') {
@@ -99,7 +101,20 @@ function MetricStat({ label, value, hint, tone }) {
   )
 }
 
-export function OverviewMetricCard({ metric, note }) {
+/**
+ * Which sample fields the trend draws. Live: usage, with request and limit
+ * lines. Without metrics-server: the requested total (or limits when nothing
+ * requests), with the limit line.
+ */
+function trendFields(kind, live, metric) {
+  const p = kind === 'memory' ? 'mem' : 'cpu'
+  const limitField = metric.limitPartial ? null : `${p}Limit`
+  if (live) return { field: p, requestField: `${p}Request`, limitField }
+  if (metric.requestLabel) return { field: `${p}Request`, requestField: null, limitField }
+  return { field: `${p}Limit`, requestField: null, limitField: null }
+}
+
+export function OverviewMetricCard({ metric, note, history = null }) {
   const kind = metric.kind === 'memory' ? 'memory' : 'cpu'
   const title = kind === 'memory' ? 'Memory' : 'CPU'
   const live = metric.available && metric.usageLabel
@@ -132,13 +147,23 @@ export function OverviewMetricCard({ metric, note }) {
         )}
       </div>
 
-      <ResourceMetricBar
-        tone={metric.tone}
-        usagePct={live ? metric.usagePct : null}
-        requestPct={metric.requestPct}
-        limitPct={metric.limitPct}
-        showAlloc={metric.hasAlloc}
-      />
+      {history ? (
+        <UsageTrendChart
+          samples={history}
+          {...trendFields(kind, live, metric)}
+          fmt={kind === 'memory' ? fmtMem : fmtCpuCores}
+          tone={live ? metric.tone : 'alloc'}
+          label={live ? `${title} usage` : `${title} requested`}
+        />
+      ) : (
+        <ResourceMetricBar
+          tone={metric.tone}
+          usagePct={live ? metric.usagePct : null}
+          requestPct={metric.requestPct}
+          limitPct={metric.limitPct}
+          showAlloc={metric.hasAlloc}
+        />
+      )}
 
       {(live || metric.hasAlloc) ? (
         <div className="resource-metric-stats" aria-label={`${title} breakdown`}>

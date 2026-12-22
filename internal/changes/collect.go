@@ -295,7 +295,7 @@ func templateManagers(mf []metav1.ManagedFieldsEntry) []templateUpdate {
 		if m.Subresource != "" || m.Time == nil || m.FieldsV1 == nil {
 			continue
 		}
-		if !strings.Contains(string(m.FieldsV1.Raw), `"f:template"`) {
+		if !strings.Contains(m.FieldsV1.GetRawString(), `"f:template"`) {
 			continue
 		}
 		out = append(out, templateUpdate{manager: m.Manager, time: m.Time.Time})

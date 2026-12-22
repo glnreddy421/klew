@@ -115,8 +115,9 @@ export function useResourceNavigation(tree, { enabled = true, memoryKey = '' } =
     setExpandedGroups((prev) => expandGroup(prev, groupId))
   }, [])
 
-  const selectOverview = useCallback((groupId) => {
-    selectKind(groupId, CATEGORY_OVERVIEW_KIND, null)
+  // kind picks the virtual page: Overview (default) or Debug containers.
+  const selectOverview = useCallback((groupId, kind = CATEGORY_OVERVIEW_KIND) => {
+    selectKind(groupId, kind, null)
   }, [selectKind])
 
   const isOverviewSelected = isCategoryOverview(selectedKind)
