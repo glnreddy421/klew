@@ -118,7 +118,7 @@ func TestActorOnlyWhenMatched(t *testing.T) {
 	d.ManagedFields = []metav1.ManagedFieldsEntry{{
 		Manager: "kubectl-edit", Operation: metav1.ManagedFieldsOperationUpdate,
 		Time:     ptr(metav1.NewTime(t0.Add(2*time.Hour + 10*time.Second))),
-		FieldsV1: &metav1.FieldsV1{Raw: []byte(`{"f:spec":{"f:template":{"f:spec":{}}}}`)},
+		FieldsV1: metav1.NewFieldsV1(`{"f:spec":{"f:template":{"f:spec":{}}}}`),
 	}}
 	cs := fake.NewSimpleClientset(d,
 		rs("pay-1", "dep-1", 1, t0, tpl("repo/pay:v1"), nil),
