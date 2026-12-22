@@ -61,9 +61,15 @@ function usePopoverPosition(open, anchorRef, panelRef) {
       const rect = anchor.getBoundingClientRect()
       const gap = 4
       const minWidth = Math.max(rect.width, 240)
+      // Measure the panel itself (it can be wider than minWidth). If it would
+      // run past the window's right edge, line its right edge up with the
+      // button's instead, then keep it inside the window either way.
+      const width = Math.max(minWidth, panelRef.current?.offsetWidth || 0)
+      const edge = 8
       let left = rect.left
-      const maxLeft = window.innerWidth - minWidth - 8
-      if (left > maxLeft) left = Math.max(8, maxLeft)
+      if (left + width > window.innerWidth - edge) left = rect.right - width
+      left = Math.min(left, window.innerWidth - width - edge)
+      left = Math.max(edge, left)
 
       const panelHeight = panelRef.current?.offsetHeight || 280
       let top = rect.bottom + gap
@@ -754,11 +760,6 @@ export function NamespacePopover({
           {namespaces.length > 8 && (
             <p className="shell-popover-count muted">
               {filtered.length} of {namespaces.length}
-            </p>
-          )}
-          {!isInvestigate && (
-            <p className="shell-popover-hint muted">
-              Adjust checkboxes, then Apply or Cancel — nothing closes until you choose.
             </p>
           )}
           <ul className="shell-popover-list shell-popover-list-scroll shell-popover-list-tall">

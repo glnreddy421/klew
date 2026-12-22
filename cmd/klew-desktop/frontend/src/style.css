@@ -25083,3 +25083,25 @@ html.mac-inset-titlebar .app-root > .cluster-connection-banner:first-child {
 .quick-switcher-foot kbd + kbd {
   margin-left: 2px;
 }
+
+/* ---- Namespace menu: stays inside the window; only the list scrolls. ---- */
+.shell-popover-portal {
+  max-width: calc(100vw - 16px);
+}
+
+.shell-scope-popover-browse .shell-popover-list-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.shell-scope-popover-browse .shell-popover-count {
+  flex: 0 0 auto;
+}
+
+.shell-scope-popover-browse .shell-popover-list.shell-popover-list-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
