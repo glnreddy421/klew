@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { applyTextScale, textScaleForKey } from './lib/textScale.js'
 import {
   StartInvestigation,
   StopInvestigation,
@@ -49,7 +50,6 @@ import { useEventHistory } from './hooks/useEventHistory'
 import { EventHistoryProvider } from './context/EventHistoryContext.jsx'
 import { startOptionsFromPreferences } from './lib/preferences'
 import { applyUiFont, scheduleFontCacheRefresh } from './lib/fonts'
-import { applyTopbarScale } from './lib/topbarScale'
 import { hasActiveClusterContext } from './lib/clusterIdentity.js'
 import {
   addContextTag,
@@ -64,7 +64,7 @@ import {
   toggleRecordedContext,
   upsertContextDetails,
 } from './lib/clusterContexts.js'
-import { addContextTab, closeContextTab, pruneContextTabs } from './lib/contextTabs.js'
+import { addContextTab, closeContextTab, pruneContextTabs, touchRecentContext } from './lib/contextTabs.js'
 import { registerSettingsRefreshHandler, scheduleSettingsCacheRefresh } from './lib/settingsCache'
 import { applyTheme } from './lib/themes'
 import { resolveTerminalShellPref } from './lib/terminalShell'
@@ -175,6 +175,21 @@ export default function App() {
   } = useCluster()
   const { themeId, resolvedTheme, setTheme } = useTheme()
   const { prefs, setPreferences, reloadPreferences } = usePreferences()
+
+  // Main panel text size: applied as one zoom; ⌘+ / ⌘− / ⌘0 change it anywhere.
+  useEffect(() => {
+    applyTextScale(prefs.textScale)
+  }, [prefs.textScale])
+  useEffect(() => {
+    function onKey(e) {
+      const next = textScaleForKey(e, prefs.textScale)
+      if (next == null) return
+      e.preventDefault()
+      if (next !== prefs.textScale) setPreferences({ textScale: next })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [prefs.textScale, setPreferences])
   const updatePrompt = useAppUpdateCheck(prefs.dismissedUpdateVersion)
   const placement = usePlacementCheck()
   const [placementDismissed, setPlacementDismissed] = useState(false)
@@ -459,10 +474,6 @@ export default function App() {
   }, [prefs.uiFont])
 
   useEffect(() => {
-    applyTopbarScale(prefs.topbarScale)
-  }, [prefs.topbarScale])
-
-  useEffect(() => {
     return scheduleFontCacheRefresh(() => prefs.uiFont)
   }, [prefs.uiFont])
 
@@ -474,9 +485,6 @@ export default function App() {
       }
       if (snapshot?.prefs?.uiFont) {
         applyUiFont(snapshot.prefs.uiFont).catch(() => {})
-      }
-      if (snapshot?.prefs?.topbarScale != null) {
-        applyTopbarScale(snapshot.prefs.topbarScale)
       }
     })
   }, [reloadPreferences])
@@ -1057,6 +1065,16 @@ export default function App() {
     })
   }, [activeContext, contextTabs, setPreferences])
 
+  // Most recently used first: orders the switcher's recent chips.
+  useEffect(() => {
+    if (!activeContext) return
+    setPreferences((prev) => (
+      (prev.recentContexts || [])[0] === activeContext
+        ? prev
+        : { ...prev, recentContexts: touchRecentContext(prev.recentContexts, activeContext) }
+    ))
+  }, [activeContext, setPreferences])
+
   // Open tabs keep recording in the background (unless the user opted out).
   useEffect(() => {
     if (!contextTabs.length) return
@@ -1242,13 +1260,13 @@ export default function App() {
         tab={tab}
         onTabChange={handleNavigate}
         onOpenSettings={() => navigateTo({ tab: 'settings', settingsSection: 'general' })}
-        onOpenHelp={() => navigateTo({ tab: 'settings', settingsSection: 'help' })}
         topBarProps={{
           cluster,
           syncing: syncing || refreshingInvestigation,
           onSync: refreshNow,
           onContextChange,
           contextTabs,
+          recentContexts: prefs.recentContexts,
           onSelectContextTab,
           onCloseContextTab,
           showContextTabs: tab !== HOME_NAV.tab,
@@ -1276,6 +1294,7 @@ export default function App() {
           contextAliases: prefs.contextAliases,
           onSetDefaultContext,
           onToggleFavoriteContext,
+          onRenameContext,
           onAddContextTag,
           onRemoveContextTag,
           panelOpen: consoleDock.expanded,

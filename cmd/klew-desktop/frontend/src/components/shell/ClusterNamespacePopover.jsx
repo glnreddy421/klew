@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom'
 import { filterBySubstring } from '../../lib/scopeSearch.js'
 import { hasClusterContexts } from '../../lib/clusterIdentity.js'
 import { displayContextName, orderContextsForDisplay } from '../../lib/clusterContexts.js'
+import { contextEnvTag, groupContextsForSwitcher } from '../../lib/contextTabs.js'
 import { ClusterCloudIcon } from './ClusterCloudIcon.jsx'
 import { ContextRecordingToggle } from './ContextRecordingToggle.jsx'
+import { FavoriteStarIcon } from './ContextActionIcons.jsx'
 import {
   allBrowseScope,
   browseScopeLabel,
@@ -199,6 +201,65 @@ function ConnectionButton({ name, active, paused, disconnected, busy, onConnect,
   )
 }
 
+function PencilIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10.8 2.7l2.5 2.5L6 12.5l-3.2.7.7-3.2 7.3-7.3z" />
+      <path d="M9.3 4.2l2.5 2.5" />
+    </svg>
+  )
+}
+
+/**
+ * Inline display-name editor for one context row. Enter or blur saves (empty
+ * goes back to the kube name); Escape cancels without closing the list.
+ */
+function ContextRenameInput({ name, initial, onDone }) {
+  const [value, setValue] = useState(initial)
+  const doneRef = useRef(false)
+  const finish = (result) => {
+    if (doneRef.current) return
+    doneRef.current = true
+    onDone(result)
+  }
+  return (
+    <div className="shell-popover-rename">
+      <input
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- opened by the pencil on purpose
+        autoFocus
+        onFocus={(e) => e.target.select()}
+        className="shell-popover-rename-input mono"
+        value={value}
+        maxLength={64}
+        placeholder={name}
+        aria-label={`Display name for ${name}`}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            finish(value)
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation()
+            e.nativeEvent.stopImmediatePropagation?.()
+            finish(null)
+          }
+        }}
+        onBlur={() => finish(value)}
+      />
+      <span className="shell-popover-rename-hint muted">
+        {name} · Enter to save, empty to reset
+      </span>
+    </div>
+  )
+}
+
+/** Small environment label (prod / stage / dev colours) from a context's Home tags. */
+export function EnvBadge({ env }) {
+  if (!env) return null
+  return <span className={`context-env-badge tone-${env.tone}`}>{env.tag}</span>
+}
+
 export function ContextPopover({
   cluster,
   disabled,
@@ -210,11 +271,32 @@ export function ContextPopover({
   reconnectBusy = false,
   monitoringPaused = false,
   favoriteContexts = [],
+  /** Pins or unpins a context (pinned contexts sit in the top bar). */
+  onToggleFavoriteContext,
+  /** Sets a context's display name; an empty name goes back to the kube name. */
+  onRenameContext,
   contextAliases = {},
   compact = false,
+  /** { [context]: string[] } — tags from Home; an environment tag colours the context. */
+  contextTags = {},
+  /** Context names, most recently used first (the list's Recent section). */
+  recentContexts = [],
+  /** Bump to open the list from outside (keyboard shortcut). */
+  openSignal = 0,
 }) {
   const { open, setOpen, anchorRef, panelRef } = usePopover()
+  // Opens on a new signal only, so mounting (e.g. the sidebar reopening) never pops it open.
+  const seenSignalRef = useRef(openSignal)
+  useEffect(() => {
+    if (openSignal === seenSignalRef.current) return
+    seenSignalRef.current = openSignal
+    if (!disabled) setOpen(true)
+  }, [openSignal, disabled, setOpen])
   const { filter, setFilter, inputRef } = usePopoverFilter(open)
+  const [renaming, setRenaming] = useState('')
+  useEffect(() => {
+    if (!open) setRenaming('')
+  }, [open])
   const contexts = cluster.contexts || []
   const ctx = cluster.selectedContext || cluster.currentContext || (contexts[0]?.name || 'Select context')
   const syncError = String(cluster?.syncError || '').trim()
@@ -248,9 +330,18 @@ export function ContextPopover({
       c.namespace,
     ].filter(Boolean).join(' '),
   )
-  const filtered = filter.trim()
+  const filtering = filter.trim() !== ''
+  const filtered = filtering
     ? filteredRaw
     : orderContextsForDisplay(filteredRaw, { favoriteContexts })
+  const sections = filtering
+    ? [{ id: 'match', title: '', items: filtered }]
+    : groupContextsForSwitcher(contexts, {
+      favorites: favoriteContexts,
+      recent: recentContexts.filter((n) => n !== ctx),
+      tags: contextTags,
+    })
+  const activeEnv = contextEnvTag(contextTags?.[ctx])
 
   return (
     <div className="shell-popover-anchor shell-scope-anchor" ref={anchorRef}>
@@ -276,7 +367,9 @@ export function ContextPopover({
           </svg>
         ) : (
           <>
-            <span className="shell-scope-value mono">{ctx}</span>
+            <span className={`topbar-status-dot tone-${cloudTone}`} aria-hidden="true" />
+            <span className="shell-scope-value mono">{displayContextName(contextAliases, ctx)}</span>
+            {activeEnv && <EnvBadge env={activeEnv} />}
             <ChevronDown />
           </>
         )}
@@ -310,11 +403,29 @@ export function ContextPopover({
           </div>
         ) : (
           <ul className="shell-popover-list shell-popover-list-scroll shell-popover-list-tall">
-            {filtered.map((c) => {
+            {sections.map((section) => [
+              section.title ? (
+                <li key={`h-${section.id}`} className="shell-popover-section" role="presentation">{section.title}</li>
+              ) : null,
+              ...section.items.map((c) => {
               const active = c.name === ctx
               const itemTone = active ? cloudTone : 'muted'
               const label = displayContextName(contextAliases, c.name)
               const fullLabel = displayContextName(contextAliases, c.name, { truncate: false })
+              if (renaming === c.name) {
+                return (
+                  <li key={c.name} className="shell-popover-rename-row">
+                    <ContextRenameInput
+                      name={c.name}
+                      initial={fullLabel}
+                      onDone={(value) => {
+                        if (value !== null) onRenameContext?.(c.name, value)
+                        setRenaming('')
+                      }}
+                    />
+                  </li>
+                )
+              }
               return (
                 <li key={c.name}>
                   <button
@@ -336,7 +447,10 @@ export function ContextPopover({
                     {active && <span className="shell-popover-check" aria-hidden="true">✓</span>}
                     <ClusterCloudIcon tone={itemTone} className="shell-popover-item-cloud" size={13} />
                     <span className="shell-popover-item-stack">
-                      <span className="mono">{label}</span>
+                      <span className="shell-popover-item-name">
+                        <span className="mono">{label}</span>
+                        {contextEnvTag(contextTags?.[c.name]) && <EnvBadge env={contextEnvTag(contextTags?.[c.name])} />}
+                      </span>
                       {fullLabel !== c.name && (
                         <span className="shell-popover-item-sub muted">{c.name}</span>
                       )}
@@ -347,6 +461,35 @@ export function ContextPopover({
                     </span>
                   </button>
                   <div className="shell-popover-item-actions">
+                    {onRenameContext && (
+                      <button
+                        type="button"
+                        className="shell-popover-conn-btn shell-popover-rename-btn"
+                        title={`Rename ${fullLabel}`}
+                        aria-label={`Rename ${fullLabel}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setRenaming(c.name)
+                        }}
+                      >
+                        <PencilIcon />
+                      </button>
+                    )}
+                    {onToggleFavoriteContext && (
+                      <button
+                        type="button"
+                        className={`shell-popover-conn-btn shell-popover-star-btn ${favoriteContexts.includes(c.name) ? 'is-pinned' : ''}`}
+                        title={favoriteContexts.includes(c.name) ? `Unpin ${label} from the top bar` : `Pin ${label} to the top bar`}
+                        aria-label={favoriteContexts.includes(c.name) ? `Unpin ${label}` : `Pin ${label}`}
+                        aria-pressed={favoriteContexts.includes(c.name)}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onToggleFavoriteContext(c.name)
+                        }}
+                      >
+                        <FavoriteStarIcon filled={favoriteContexts.includes(c.name)} size={14} />
+                      </button>
+                    )}
                     <ConnectionButton
                       name={c.name}
                       active={active}
@@ -363,7 +506,8 @@ export function ContextPopover({
                   </div>
                 </li>
               )
-            })}
+              }),
+            ])}
             {filtered.length === 0 && (
               <li className="shell-popover-empty muted">No contexts match &quot;{filter}&quot;</li>
             )}

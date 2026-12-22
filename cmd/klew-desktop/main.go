@@ -47,6 +47,9 @@ func main() {
 		MinHeight: 640,
 		Menu:      buildApplicationMenu(app),
 		Mac: &mac.Options{
+			// The top bar replaces the title bar: the window buttons sit over
+			// it, and the frontend marks its empty space as the drag area.
+			TitleBar:    mac.TitleBarHidden(),
 			Appearance:  mac.NSAppearanceNameDarkAqua,
 			DisableZoom: false,
 			About: &mac.AboutInfo{

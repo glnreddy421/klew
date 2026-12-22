@@ -3,6 +3,9 @@ import {
   addContextTab,
   closeContextTab,
   MAX_CONTEXT_TABS,
+  contextEnvTag,
+  groupContextsForSwitcher,
+  touchRecentContext,
   normalizeContextTabs,
   pruneContextTabs,
 } from './contextTabs.js'
@@ -40,5 +43,56 @@ describe('contextTabs', () => {
   it('prunes contexts that left kubeconfig', () => {
     expect(pruneContextTabs(['a', 'gone', 'b'], ['a', 'b'])).toEqual(['a', 'b'])
     expect(pruneContextTabs(['a'], [])).toEqual(['a'])
+  })
+})
+
+describe('recent contexts', () => {
+  it('moves the used context to the front', () => {
+    expect(touchRecentContext(['a', 'b', 'c'], 'c')).toEqual(['c', 'a', 'b'])
+    expect(touchRecentContext([], 'a')).toEqual(['a'])
+    expect(touchRecentContext(['a'], '')).toEqual(['a'])
+  })
+})
+
+describe('contextEnvTag', () => {
+  it('prefers prod over other environment tags', () => {
+    expect(contextEnvTag(['dev', 'Prod'])).toEqual({ tag: 'Prod', tone: 'prod' })
+  })
+
+  it('maps staging and dev words', () => {
+    expect(contextEnvTag(['team-a', 'staging'])).toEqual({ tag: 'staging', tone: 'stage' })
+    expect(contextEnvTag(['local'])).toEqual({ tag: 'local', tone: 'dev' })
+  })
+
+  it('returns null without an environment tag', () => {
+    expect(contextEnvTag(['red', 'team-a'])).toBeNull()
+    expect(contextEnvTag(undefined)).toBeNull()
+  })
+})
+
+describe('groupContextsForSwitcher', () => {
+  const ctx = (...names) => names.map((name) => ({ name }))
+
+  it('puts favorites, then recent, then the rest by environment', () => {
+    const out = groupContextsForSwitcher(ctx('a', 'b', 'c', 'd', 'e'), {
+      favorites: ['c'],
+      recent: ['c', 'e'],
+      tags: { a: ['dev'], b: ['prod'], d: ['team'] },
+    })
+    expect(out.map((s) => [s.id, s.items.map((c) => c.name)])).toEqual([
+      ['favorites', ['c']],
+      ['recent', ['e']],
+      ['all', ['b', 'a', 'd']],
+    ])
+  })
+
+  it('has one untitled section when nothing is starred or recent', () => {
+    const out = groupContextsForSwitcher(ctx('b', 'a'))
+    expect(out).toEqual([{ id: 'all', title: '', items: [{ name: 'a' }, { name: 'b' }] }])
+  })
+
+  it('ignores names that are not contexts', () => {
+    const out = groupContextsForSwitcher(ctx('a'), { favorites: ['gone'], recent: ['gone'] })
+    expect(out.map((s) => s.id)).toEqual(['all'])
   })
 })

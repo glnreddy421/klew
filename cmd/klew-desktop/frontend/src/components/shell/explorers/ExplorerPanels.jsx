@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { filterHiddenGroups, useResourceNavFilter } from '../../../lib/resourceNavFilter.js'
 import { ResourceNav } from '../../incident/ResourceNav.jsx'
 import { ResourceCategoryIcon } from '../../ResourceCategoryIcon.jsx'
 import { useScopeBrowse } from '../../../context/ScopeBrowseContext.jsx'
@@ -32,8 +33,9 @@ export function ResourcesExplorer() {
 
 function useResourceCategoryNav() {
   const ctx = useScopeBrowse()
-  const categories = ctx?.nav?.categories || []
+  const navFilter = useResourceNavFilter()
   const selectedGroupId = ctx?.nav?.selectedGroupId
+  const categories = filterHiddenGroups(ctx?.nav?.categories || [], navFilter, selectedGroupId)
   const selectKind = ctx?.nav?.selectKind
   const selectOverview = ctx?.nav?.selectOverview
   const toggleGroup = ctx?.nav?.toggleGroup
@@ -90,32 +92,16 @@ export function ResourcesCategoryStrip({ layout = 'horizontal' }) {
 }
 
 /** Icon-only resource category rail when the explorer is collapsed. */
-export function ResourcesCollapsedExplorer({ onToggleCollapse }) {
+export function ResourcesCollapsedExplorer() {
   return (
     <div className="context-explorer context-explorer-collapsed context-explorer-resources-collapsed">
       <div className="context-explorer-resources-top">
-        <button
-          type="button"
-          className="explorer-expand-btn"
-          onClick={onToggleCollapse}
-          title="Expand Resources"
-          aria-label="Expand Resources explorer"
-        >
-          <ChevronRightIcon />
-        </button>
         <ResourcesCategoryStrip layout="vertical" />
       </div>
     </div>
   )
 }
 
-function ChevronRightIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-      <path d="M6 4l4 4-4 4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
 
 export function FailuresExplorer({ view, filter, onFilterChange, investigationActive = false }) {
   if (!investigationActive) {

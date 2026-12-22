@@ -28,6 +28,12 @@ describe('debug container helpers', () => {
     expect(filterDebugContainers(items, {})).toHaveLength(3)
   })
 
+  it('hides states and filters by target from the filter menu', () => {
+    expect(filterDebugContainers(items, { hiddenStates: ['terminated', 'waiting'] }).map((i) => i.pod)).toEqual(['orders-1'])
+    expect(filterDebugContainers(items, { target: 'with' }).map((i) => i.pod)).toEqual(['orders-1'])
+    expect(filterDebugContainers(items, { target: 'without' })).toHaveLength(2)
+  })
+
   it('describes outcomes', () => {
     expect(debugOutcome(items[0])).toBe('')
     expect(debugOutcome(items[1])).toBe('exit 0 · Completed')

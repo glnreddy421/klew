@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { getUsageHistory, recordUsageSample, usageHistoryKey } from '../../lib/usageHistory.js'
 import { KindIcon } from '../KindIcon'
 import { LoadingBar, ResourcePaneLoading } from '../LoadingSpinner.jsx'
 import { DataAgeLabel } from '../DataAgeLabel.jsx'
@@ -155,10 +156,34 @@ export function WorkloadOverviewPanel({
   // Only show background refresh while overview data is actively revalidating.
   const backgroundRefresh = refreshing
 
-  const resourceMetrics = useMemo(
-    () => buildOverviewMetricsSummary(summarizeBrowsePodMetrics(podEntities)),
-    [podEntities],
+  const podSummary = useMemo(() => summarizeBrowsePodMetrics(podEntities), [podEntities])
+  const resourceMetrics = useMemo(() => buildOverviewMetricsSummary(podSummary), [podSummary])
+
+  // Live usage readings over time (kept in memory for this app session).
+  const historyKey = usageHistoryKey(
+    cluster?.selectedContext || cluster?.currentContext,
+    JSON.stringify(browseScope || null),
   )
+  const [usageHistory, setUsageHistory] = useState(() => getUsageHistory(historyKey))
+  useEffect(() => {
+    setUsageHistory(getUsageHistory(historyKey))
+  }, [historyKey])
+  useEffect(() => {
+    // Without metrics-server there is no usage, but requests and limits still
+    // change as pods come and go, so they are graphed instead.
+    if (!podSummary.available && !podSummary.hasAlloc) return
+    // Only finished loads count: a switch or reload still filling in pods would
+    // record a partial total and draw a false dip.
+    if (loading || refreshing) return
+    setUsageHistory(recordUsageSample(historyKey, {
+      cpu: podSummary.available ? podSummary.cpuUsageMillicores : undefined,
+      mem: podSummary.available ? podSummary.memUsageMi : undefined,
+      cpuRequest: podSummary.cpuRequestMillicores,
+      cpuLimit: podSummary.cpuLimitMillicores,
+      memRequest: podSummary.memRequestMi,
+      memLimit: podSummary.memLimitMi,
+    }))
+  }, [historyKey, podSummary, updatedAt, loading, refreshing])
 
   const nodes = clusterStatus?.nodes || {}
 
@@ -252,8 +277,8 @@ export function WorkloadOverviewPanel({
           <div className="workload-overview-metrics-grid">
             {(resourceMetrics.cpu.available || resourceMetrics.hasAlloc) ? (
               <>
-                <OverviewMetricCard metric={resourceMetrics.cpu} note={resourceMetrics.note} />
-                <OverviewMetricCard metric={resourceMetrics.memory} note={resourceMetrics.note} />
+                <OverviewMetricCard metric={resourceMetrics.cpu} note={resourceMetrics.note} history={usageHistory} />
+                <OverviewMetricCard metric={resourceMetrics.memory} note={resourceMetrics.note} history={usageHistory} />
               </>
             ) : (
               <article className="resource-metric-card resource-metric-card-empty tone-muted">

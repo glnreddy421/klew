@@ -1,14 +1,15 @@
+import { AppVersion } from '../components/AppVersion.jsx'
 import { useEffect, useState } from 'react'
 import { ThemePicker } from '../components/ThemePicker'
 import { FontPicker } from '../components/FontPicker'
 import { applyUiFont } from '../lib/fonts'
 import {
-  applyTopbarScale,
-  normalizeTopbarScale,
-  TOPBAR_SCALE_MAX,
-  TOPBAR_SCALE_MIN,
-  TOPBAR_SCALE_STEP,
-} from '../lib/topbarScale'
+  applyTextScale,
+  normalizeTextScale,
+  TEXT_SCALE_MAX,
+  TEXT_SCALE_MIN,
+  TEXT_SCALE_STEP,
+} from '../lib/textScale'
 import { TerminalShellSelect } from '../components/TerminalShellSelect'
 import { EventHistorySettings } from '../components/EventHistorySettings.jsx'
 import { ExtensionsSettings } from '../components/settings/ExtensionsSettings.jsx'
@@ -275,7 +276,7 @@ export function SettingsView({
             </button>
           ))}
         </nav>
-        {appInfo?.version && <div className="settings-nav-footer muted">Klew v{appInfo.version}</div>}
+        <AppVersion className="settings-version" />
       </aside>
 
       <div className="settings-main">
@@ -421,7 +422,7 @@ export function SettingsView({
         )}
 
         {section === 'appearance' && (
-          <SettingsSection title="Appearance" subtitle="Theme, fonts, top bar size, and live-tail typography.">
+          <SettingsSection title="Appearance" subtitle="Theme, font, text size, and live-tail typography.">
             <SettingsGroup
               title="Theme"
               description="Light, dark, or follow the system appearance. Applied instantly."
@@ -443,19 +444,19 @@ export function SettingsView({
               </SettingRow>
             </SettingsGroup>
 
-            <SettingsGroup title="Top bar">
+            <SettingsGroup title="Text size">
               <NumberRow
-                label="Size"
-                hint="Zoom the header — logo, scope, search, and Investigate (85–130%)."
-                value={prefs.topbarScale}
-                min={TOPBAR_SCALE_MIN}
-                max={TOPBAR_SCALE_MAX}
-                step={TOPBAR_SCALE_STEP}
+                label="Main panel"
+                hint="Scales Watch, tables, overview and inspector together (90–160%). ⌘+ and ⌘− change it anywhere; ⌘0 resets."
+                value={prefs.textScale}
+                min={TEXT_SCALE_MIN}
+                max={TEXT_SCALE_MAX}
+                step={TEXT_SCALE_STEP}
                 suffix="%"
                 onChange={(v) => {
-                  const next = normalizeTopbarScale(v)
-                  set({ topbarScale: next })
-                  applyTopbarScale(next)
+                  const next = normalizeTextScale(v)
+                  set({ textScale: next })
+                  applyTextScale(next)
                 }}
               />
             </SettingsGroup>

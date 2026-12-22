@@ -1,3 +1,4 @@
+import { currentTextZoom } from './textScale.js'
 /**
  * Pointer-based pane resize (works with mouse, trackpad, pen).
  */
@@ -60,7 +61,8 @@ export function runPointerColResize(triggerEvent, { startX, startSize, onSize, o
   runPointerDragResize(triggerEvent, {
     axis: 'x',
     onMove: (ev) => {
-      const delta = ev.clientX - startX
+      // Pane sizes are in zoomed px (text size); pointer moves are screen px.
+      const delta = (ev.clientX - startX) / currentTextZoom()
       const next = startSize + (invert ? -delta : delta)
       onSize(clampSize(next, min, max))
     },
@@ -73,7 +75,7 @@ export function runPointerRowResize(triggerEvent, { startY, startSize, onSize, o
   runPointerDragResize(triggerEvent, {
     axis: 'y',
     onMove: (ev) => {
-      const delta = ev.clientY - startY
+      const delta = (ev.clientY - startY) / currentTextZoom()
       const next = startSize + (invert ? -delta : delta)
       onSize(clampSize(next, min, max))
     },
@@ -92,27 +94,27 @@ export const INSPECTOR_OPEN_HEIGHT_FRACTION = 0.4
 export const INSPECTOR_OPEN_HEIGHT_MIN = 260
 
 /** Largest inspector width (right placement). */
-export function maxInspectorWidth(viewportWidth = window.innerWidth) {
+export function maxInspectorWidth(viewportWidth = window.innerWidth / currentTextZoom()) {
   return Math.floor((viewportWidth || 1280) * INSPECTOR_MAX_SCREEN_FRACTION)
 }
 
 /** Largest inspector height (bottom placement). */
-export function maxInspectorHeight(viewportHeight = window.innerHeight) {
+export function maxInspectorHeight(viewportHeight = window.innerHeight / currentTextZoom()) {
   return Math.floor((viewportHeight || 800) * INSPECTOR_MAX_SCREEN_FRACTION)
 }
 
 /** Inspector size when opened (row select, shutter click, toggle). Never exceeds the drag cap. */
 export function openInspectorPaneSize(placement = 'right', viewport = window) {
   if (placement === 'bottom') {
-    const vh = viewport.innerHeight || 800
+    const vh = (viewport.innerHeight || 800) / (typeof window !== 'undefined' && viewport === window ? currentTextZoom() : 1)
     const h = clampSize(Math.floor(vh * INSPECTOR_OPEN_HEIGHT_FRACTION), INSPECTOR_OPEN_HEIGHT_MIN, Infinity)
     return Math.min(h, maxInspectorHeight(vh))
   }
-  const vw = viewport.innerWidth || 1280
+  const vw = (viewport.innerWidth || 1280) / (typeof window !== 'undefined' && viewport === window ? currentTextZoom() : 1)
   const w = clampSize(Math.floor(vw * INSPECTOR_OPEN_WIDTH_FRACTION), INSPECTOR_OPEN_WIDTH_MIN, INSPECTOR_OPEN_WIDTH_MAX)
   return Math.min(w, maxInspectorWidth(vw))
 }
 
-export function maxExplorerWidth(viewportWidth = window.innerWidth) {
+export function maxExplorerWidth(viewportWidth = window.innerWidth / currentTextZoom()) {
   return Math.min(560, Math.floor(viewportWidth * 0.42))
 }

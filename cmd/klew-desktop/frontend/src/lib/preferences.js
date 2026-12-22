@@ -7,6 +7,7 @@
 import { DEFAULT_WORKSPACE_LAYOUT, normalizeLayoutMode, saveLayoutMode } from './incidentLayout'
 import { DEFAULT_UI_FONT, normalizeUiFont } from './fonts'
 import { normalizeTopbarScale, TOPBAR_SCALE_DEFAULT } from './topbarScale'
+import { normalizeTextScale, TEXT_SCALE_DEFAULT } from './textScale.js'
 import {
   normalizeConnectedContexts,
   normalizeContextAliases,
@@ -20,7 +21,7 @@ import { normalizeContextTabs } from './contextTabs.js'
 export const PREFS_STORAGE_KEY = 'klew.desktop.preferences'
 
 /** Bump when defaults change so existing localStorage picks up migrations once. */
-export const PREFS_VERSION = 23
+export const PREFS_VERSION = 24
 
 /** Investigation window lengths supported by the engine (minutes). */
 export const WINDOW_MIN_OPTIONS = [5, 15, 30, 60]
@@ -46,6 +47,8 @@ export function defaultPreferences() {
     // Appearance
     uiFont: DEFAULT_UI_FONT,
     topbarScale: TOPBAR_SCALE_DEFAULT,
+    // Main panel text size (percent zoom of the workspace).
+    textScale: TEXT_SCALE_DEFAULT,
 
     // Live tail
     streamFontSize: 12,
@@ -103,6 +106,8 @@ export function defaultPreferences() {
     homeLayout: 'tiles',
     // Open context tabs in the top bar, in order.
     contextTabs: [],
+    // Context names, most recently used first (orders the switcher's recent chips).
+    recentContexts: [],
     // Contexts that have connected successfully at least once (sticky Connected).
     connectedContexts: [],
 
@@ -220,6 +225,10 @@ function migratePreferences(parsed) {
   if (version < 23) {
     next.contextAliases = normalizeContextAliases(next.contextAliases)
   }
+  // v24: main panel text size, default 100%.
+  if (version < 24) {
+    next.textScale = TEXT_SCALE_DEFAULT
+  }
   return next
 }
 
@@ -261,6 +270,7 @@ export function normalizePreferences(p) {
 
     uiFont: normalizeUiFont(src.uiFont ?? d.uiFont),
     topbarScale: normalizeTopbarScale(src.topbarScale ?? d.topbarScale),
+    textScale: normalizeTextScale(src.textScale ?? d.textScale),
 
     streamFontSize: clampInt(src.streamFontSize, 10, 18, d.streamFontSize),
     streamDense: bool(src.streamDense, d.streamDense),
@@ -305,6 +315,7 @@ export function normalizePreferences(p) {
     welcomeSeenVersion: String(src.welcomeSeenVersion ?? d.welcomeSeenVersion ?? '').trim(),
     homeLayout: src.homeLayout === 'list' ? 'list' : 'tiles',
     contextTabs: normalizeContextTabs(src.contextTabs ?? d.contextTabs),
+    recentContexts: normalizeContextTabs(src.recentContexts ?? d.recentContexts),
     connectedContexts: normalizeConnectedContexts(src.connectedContexts ?? d.connectedContexts),
 
     prefsVersion: clampInt(src.prefsVersion, 1, PREFS_VERSION, d.prefsVersion),

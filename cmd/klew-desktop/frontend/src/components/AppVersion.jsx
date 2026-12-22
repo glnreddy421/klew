@@ -7,10 +7,10 @@ export function AppVersion({ className = '' }) {
   if (!shown) return null
   return (
     <div
-      className={['app-version', shown.dev ? 'is-dev' : '', className].filter(Boolean).join(' ')}
+      className={['app-version', className].filter(Boolean).join(' ')}
       title={shown.title}
     >
-      Klew {shown.label}
+      {shown.label}
     </div>
   )
 }

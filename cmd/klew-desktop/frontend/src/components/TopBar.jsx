@@ -1,23 +1,46 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { BrandWordmark, LogoMark } from './Logo'
+import { useEffect, useState } from 'react'
+import { SidebarIcon } from './shell/SidebarIcon.jsx'
 import { TerminalGlyph } from './DockLauncher'
 import { WindowIsMaximised, WindowToggleMaximise, Environment } from '../../wailsjs/runtime/runtime'
 import { ContextPopover } from './shell/ClusterNamespacePopover.jsx'
-import { ClusterConnectionDot, connectionTone } from './shell/ClusterConnectionDot.jsx'
-import { ContextTabs } from './shell/ContextTabs.jsx'
+import { PinnedContextBar } from './shell/PinnedContextBar.jsx'
 import { EventRecordingDot } from './shell/EventRecordingDot.jsx'
 import { HoverTip } from './HoverTip.jsx'
 import { TimeWindowPopover } from './shell/TimeWindowPopover.jsx'
-import { activeContextLabel } from '../lib/clusterConnection.js'
-import {
-  applyTopbarScale,
-  bumpTopbarScale,
-  normalizeTopbarScale,
-  TOPBAR_SCALE_MAX,
-  TOPBAR_SCALE_MIN,
-  TOPBAR_SCALE_STEP,
-} from '../lib/topbarScale.js'
+
+/**
+ * The current-context pill and its picker list. Lives at the top of the sidebar
+ * when the sidebar is open, else in the top bar.
+ */
+export function ContextPicker({
+  cluster,
+  starting = false,
+  running = false,
+  connecting = false,
+  connectingTarget = null,
+  favoriteContexts = [],
+  recentContexts = [],
+  pickerSignal = 0,
+  className = '',
+  ...rest
+}) {
+  const activeContext = connecting && connectingTarget?.kind === 'context' && connectingTarget.name
+    ? connectingTarget.name
+    : (cluster?.selectedContext || cluster?.currentContext || '')
+  return (
+    <div className={['context-picker', className].filter(Boolean).join(' ')}>
+      <ContextPopover
+        {...rest}
+        cluster={cluster}
+        disabled={starting}
+        contextLocked={running || starting}
+        favoriteContexts={favoriteContexts}
+        recentContexts={recentContexts.filter((n) => n !== activeContext)}
+        openSignal={pickerSignal}
+      />
+    </div>
+  )
+}
 
 export function TopBar({
   cluster,
@@ -25,6 +48,14 @@ export function TopBar({
   onSync,
   onContextChange,
   contextTabs = [],
+  /** Context names, most recently used first. */
+  recentContexts = [],
+  contextTags = {},
+  /** The context picker sits at the top of the sidebar instead of here. */
+  contextInSidebar = false,
+  /** Bumped to open the context picker (⌘P); owned by the shell. */
+  pickerSignal = 0,
+  onOpenPicker,
   onSelectContextTab,
   onCloseContextTab,
   /** Context tabs are for working in a cluster — hide on Home (Contexts). */
@@ -33,7 +64,8 @@ export function TopBar({
   starting = false,
   onNewWindow,
   onOpenSettings,
-  onOpenHelp,
+  onToggleSidebar,
+  sidebarOpen = false,
   onNavBack,
   onNavForward,
   onNavHome,
@@ -52,6 +84,7 @@ export function TopBar({
   contextAliases = {},
   onSetDefaultContext,
   onToggleFavoriteContext,
+  onRenameContext,
   connecting = false,
   connectingTarget = null,
   panelOpen = false,
@@ -61,6 +94,33 @@ export function TopBar({
   const [windowMaximized, setWindowMaximized] = useState(false)
   const [isMac, setIsMac] = useState(false)
   const contextLocked = running || starting
+  // The clicked context counts as current at once, while the cluster connects.
+  const activeContext = connecting && connectingTarget?.kind === 'context' && connectingTarget.name
+    ? connectingTarget.name
+    : (cluster?.selectedContext || cluster?.currentContext || '')
+  const contextNames = new Set((cluster?.contexts || []).map((c) => c?.name))
+  const pinned = favoriteContexts.filter((n) => contextNames.has(n))
+
+  // ⌘P opens the context picker; ⌘1–⌘9 jump to pinned contexts in pin order.
+  useEffect(() => {
+    if (!showContextTabs) return undefined
+    function onKey(e) {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      if (e.key.toLowerCase() === 'p') {
+        e.preventDefault()
+        onOpenPicker?.()
+        return
+      }
+      if (/^[1-9]$/.test(e.key)) {
+        const name = pinned[Number(e.key) - 1]
+        if (!name || contextLocked || name === activeContext) return
+        e.preventDefault()
+        onSelectContextTab?.(name)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [showContextTabs, pinned, activeContext, contextLocked, onSelectContextTab, onOpenPicker])
 
   useEffect(() => {
     WindowIsMaximised().then(setWindowMaximized).catch(() => {})
@@ -76,22 +136,23 @@ export function TopBar({
     }
   }
 
-  const topbarZoom = normalizeTopbarScale(prefs?.topbarScale ?? 100) / 100
-
-  function setTopbarScale(next) {
-    const normalized = applyTopbarScale(next)
-    onPrefsChange?.({ topbarScale: normalized })
-  }
-
   return (
     <header className="topbar topbar-compact">
-      <div className="topbar-scaled" style={{ zoom: topbarZoom }}>
+      <div className="topbar-scaled">
       <div className="topbar-left">
-        <div className="topbar-brand">
-          <LogoMark />
-          <BrandWordmark variant="topbar" />
-        </div>
         <div className="topbar-nav-history" role="navigation" aria-label="History">
+          <HoverTip label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'} detail="The Resources explorer on the left.">
+            <button
+              type="button"
+              className="topbar-nav-btn topbar-sidebar-btn"
+              onClick={() => onToggleSidebar?.()}
+              disabled={!onToggleSidebar}
+              aria-pressed={Boolean(onToggleSidebar && sidebarOpen)}
+              aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+            >
+              <SidebarIcon />
+            </button>
+          </HoverTip>
           <HoverTip label="Back" detail="Previous page in this window.">
             <button
               type="button"
@@ -127,23 +188,13 @@ export function TopBar({
         </div>
         {showContextTabs && (
           <div className="topbar-scope">
-            <ContextTabs
-              tabs={contextTabs}
-              // The clicked tab becomes active at once, while the cluster connects.
-              active={connecting && connectingTarget?.kind === 'context' && connectingTarget.name
-                ? connectingTarget.name
-                : (cluster?.selectedContext || cluster?.currentContext || '')}
-              statusTone={connection && connection.phase !== 'idle' ? connectionTone(connection.phase) : 'muted'}
-              statusTitle={connection?.phase === 'paused' ? 'monitoring paused' : (connection?.phase || '')}
-              locked={contextLocked}
-              contextAliases={contextAliases}
-              onSelect={onSelectContextTab}
-              onClose={onCloseContextTab}
-            >
-              <ContextPopover
+            {!contextInSidebar && (
+              <ContextPicker
                 cluster={cluster}
-                disabled={starting}
-                contextLocked={contextLocked}
+                starting={starting}
+                running={running}
+                connecting={connecting}
+                connectingTarget={connectingTarget}
                 onContextChange={onContextChange}
                 connection={connection}
                 onReconnect={onReconnect}
@@ -153,19 +204,24 @@ export function TopBar({
                 defaultContext={defaultContext}
                 favoriteContexts={favoriteContexts}
                 contextAliases={contextAliases}
+                contextTags={contextTags}
+                recentContexts={recentContexts}
                 onSetDefaultContext={onSetDefaultContext}
                 onToggleFavoriteContext={onToggleFavoriteContext}
-                compact={contextTabs.length > 0}
-              />
-            </ContextTabs>
-            {contextTabs.length === 0 && (
-              <ClusterConnectionDot
-                connection={connection}
-                onReconnect={onReconnect}
-                reconnectBusy={reconnectBusy}
-                contextLabel={activeContextLabel(cluster, { connecting, connectingTarget })}
+                onRenameContext={onRenameContext}
+                pickerSignal={pickerSignal}
               />
             )}
+            <PinnedContextBar
+              pinned={pinned}
+              active={activeContext}
+              locked={contextLocked}
+              contextAliases={contextAliases}
+              contextTags={contextTags}
+              onSelect={onSelectContextTab}
+              onUnpin={onToggleFavoriteContext}
+              onOpenPicker={onOpenPicker}
+            />
             <EventRecordingDot contextName={cluster?.selectedContext || cluster?.currentContext || ''} />
           </div>
         )}
@@ -174,10 +230,6 @@ export function TopBar({
       </div>
 
       <div className="topbar-right">
-        <TopbarScaleControl
-          scale={prefs?.topbarScale ?? 100}
-          onChange={setTopbarScale}
-        />
         {running && (
           <TimeWindowPopover
             live={live}
@@ -192,7 +244,7 @@ export function TopBar({
           type="button"
           className="topbar-icon-btn"
           onClick={() => onNewWindow?.()}
-          title="Open a new window for another cluster (⌘N)"
+          title="New window (⌘N)"
           aria-label="New window"
         >
           <NewWindowIcon />
@@ -229,15 +281,6 @@ export function TopBar({
         >
           <SettingsIcon />
         </button>
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          onClick={() => onOpenHelp?.()}
-          title="Help"
-          aria-label="Help"
-        >
-          <HelpIcon />
-        </button>
         {!isMac && (
           <button
             type="button"
@@ -251,155 +294,6 @@ export function TopBar({
         )}
       </div>
     </header>
-  )
-}
-
-function TopbarScaleControl({ scale, onChange }) {
-  const [open, setOpen] = useState(false)
-  const [popoverPos, setPopoverPos] = useState(null)
-  const anchorRef = useRef(null)
-  const popoverRef = useRef(null)
-  const normalized = normalizeTopbarScale(scale)
-
-  const updatePopoverPos = () => {
-    const el = anchorRef.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const width = 148
-    setPopoverPos({
-      top: rect.bottom + 6,
-      left: Math.max(8, rect.right - width),
-    })
-  }
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPopoverPos(null)
-      return undefined
-    }
-    updatePopoverPos()
-    window.addEventListener('resize', updatePopoverPos)
-    window.addEventListener('scroll', updatePopoverPos, true)
-    return () => {
-      window.removeEventListener('resize', updatePopoverPos)
-      window.removeEventListener('scroll', updatePopoverPos, true)
-    }
-  }, [open, normalized])
-
-  useEffect(() => {
-    if (!open) return undefined
-    function onDoc(e) {
-      if (anchorRef.current?.contains(e.target)) return
-      if (popoverRef.current?.contains(e.target)) return
-      setOpen(false)
-    }
-    function onKey(e) {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    const timer = window.setTimeout(() => {
-      document.addEventListener('mousedown', onDoc)
-      document.addEventListener('keydown', onKey)
-    }, 0)
-    return () => {
-      window.clearTimeout(timer)
-      document.removeEventListener('mousedown', onDoc)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const popover = open && popoverPos ? createPortal(
-    <div
-      ref={popoverRef}
-      className="topbar-scale-popover topbar-scale-popover-fixed"
-      role="dialog"
-      aria-label="Top bar size"
-      style={{
-        position: 'fixed',
-        top: popoverPos.top,
-        left: popoverPos.left,
-        zIndex: 10000,
-      }}
-    >
-      <p className="topbar-scale-popover-title">Top bar size</p>
-      <div className="topbar-scale-popover-actions">
-        <button
-          type="button"
-          className="topbar-scale-step-btn"
-          onClick={() => onChange?.(bumpTopbarScale(normalized, -TOPBAR_SCALE_STEP))}
-          disabled={normalized <= TOPBAR_SCALE_MIN}
-          aria-label="Decrease top bar size"
-        >
-          <ZoomOutIcon />
-        </button>
-        <span className="topbar-scale-popover-value">{normalized}%</span>
-        <button
-          type="button"
-          className="topbar-scale-step-btn"
-          onClick={() => onChange?.(bumpTopbarScale(normalized, TOPBAR_SCALE_STEP))}
-          disabled={normalized >= TOPBAR_SCALE_MAX}
-          aria-label="Increase top bar size"
-        >
-          <ZoomInIcon />
-        </button>
-      </div>
-      {normalized !== 100 && (
-        <button
-          type="button"
-          className="topbar-scale-reset-btn"
-          onClick={() => onChange?.(100)}
-        >
-          Reset to 100%
-        </button>
-      )}
-    </div>,
-    document.body,
-  ) : null
-
-  return (
-    <div className="topbar-scale-anchor" ref={anchorRef}>
-      <button
-        type="button"
-        className={`topbar-icon-btn ${open ? 'is-open' : ''}`.trim()}
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        title={`Top bar size · ${normalized}%`}
-        aria-label={`Top bar size ${normalized} percent`}
-      >
-        <TopbarSizeIcon />
-      </button>
-      {popover}
-    </div>
-  )
-}
-
-function TopbarSizeIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <path d="M2.5 12h11" strokeLinecap="round" />
-      <path d="M4 8.5h8" strokeLinecap="round" />
-      <path d="M5.5 5h5" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function ZoomOutIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-      <circle cx="7" cy="7" r="4.25" />
-      <path d="M10.2 10.2 13 13" strokeLinecap="round" />
-      <path d="M5 7h4" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function ZoomInIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-      <circle cx="7" cy="7" r="4.25" />
-      <path d="M10.2 10.2 13 13" strokeLinecap="round" />
-      <path d="M5 7h4M7 5v4" strokeLinecap="round" />
-    </svg>
   )
 }
 
@@ -417,16 +311,6 @@ function SettingsIcon() {
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
       <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function HelpIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M9.1 9a3 3 0 015.8 1c0 2-3 2-3 4" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M12 17h.01" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -475,9 +359,8 @@ function HomeIcon() {
 
 function NewWindowIcon() {
   return (
-    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-      <rect x="2.5" y="4.5" width="9" height="9" rx="1.5" />
-      <path d="M5.5 2.5h7a1 1 0 011 1v7" strokeLinecap="round" />
+    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M8 3v10M3 8h10" strokeLinecap="round" />
     </svg>
   )
 }

@@ -26,11 +26,23 @@ export function debugStateCounts(items = []) {
  * Filters rows by namespace ('' = all), state ('' = all) and a free-text query
  * over pod, container, image and target names.
  */
-export function filterDebugContainers(items = [], { namespace = '', state = '', query = '' } = {}) {
+export function filterDebugContainers(items = [], {
+  namespace = '',
+  state = '',
+  /** States to hide (filter menu); empty shows all. */
+  hiddenStates = [],
+  /** 'with' | 'without' a target container; '' for either. */
+  target = '',
+  query = '',
+} = {}) {
   const q = String(query || '').trim().toLowerCase()
+  const hidden = new Set(hiddenStates || [])
   return (items || []).filter((i) => {
     if (namespace && i.namespace !== namespace) return false
     if (state && i.state !== state) return false
+    if (hidden.has(i.state)) return false
+    if (target === 'with' && !i.target) return false
+    if (target === 'without' && i.target) return false
     if (!q) return true
     return [i.pod, i.name, i.image, i.target, i.namespace]
       .some((v) => String(v || '').toLowerCase().includes(q))

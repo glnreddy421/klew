@@ -16,11 +16,12 @@ import {
 } from '../../lib/shellLayout.js'
 import { ContextExplorer } from './ContextExplorer.jsx'
 import { InspectorPanel } from './InspectorPanel.jsx'
-import { TopBar } from '../TopBar.jsx'
+import { ContextPicker, TopBar } from '../TopBar.jsx'
 import { useShellLayout } from '../../hooks/useShellLayout.js'
 import { ShellInspectorProvider } from '../../context/ShellInspectorContext.jsx'
 import { defaultRelations } from './explorers/ExplorerPanels.jsx'
 import { animateIn } from '../../lib/motion.js'
+import { currentTextZoom } from '../../lib/textScale.js'
 const EXPLORER_MIN = 180
 const INSPECTOR_MIN = 280
 const INSPECTOR_BOTTOM_MIN = 200
@@ -29,10 +30,12 @@ const SHUTTER_DRAG_THRESHOLD = 5
 const EXPLORER_RESTORE_HYSTERESIS = 48
 const TABS_WITHOUT_EXPLORER = new Set(['settings', 'incident', 'nodes'])
 
+/** Window width in pane px (the panes are zoomed by the text size). */
 function useViewportWidth() {
-  const [width, setWidth] = useState(() => window.innerWidth)
+  const read = () => window.innerWidth / currentTextZoom()
+  const [width, setWidth] = useState(read)
   useEffect(() => {
-    const onResize = () => setWidth(window.innerWidth)
+    const onResize = () => setWidth(read())
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -43,7 +46,6 @@ export function AppShell({
   tab,
   onTabChange,
   onOpenSettings,
-  onOpenHelp,
   topBarProps,
   showExplorer = true,
   showInspector = false,
@@ -130,6 +132,36 @@ export function AppShell({
     })
   explorerAutoCollapsedRef.current = explorerAutoCollapsed
   const explorerCollapsed = layout.explorerCollapsed || explorerAutoCollapsed
+
+  // The context picker heads the sidebar when it is open, else it stays in the top bar.
+  const [pickerSignal, setPickerSignal] = useState(0)
+  const openPicker = useCallback(() => setPickerSignal((n) => n + 1), [])
+  const contextInSidebar = hasExplorer && !explorerCollapsed && topBarProps?.showContextTabs !== false
+  const sidebarContextPicker = contextInSidebar ? (
+    <ContextPicker
+      className="explorer-context-picker"
+      cluster={topBarProps.cluster}
+      starting={topBarProps.starting}
+      running={topBarProps.running}
+      connecting={topBarProps.connecting}
+      connectingTarget={topBarProps.connectingTarget}
+      onContextChange={topBarProps.onContextChange}
+      connection={topBarProps.connection}
+      onReconnect={topBarProps.onReconnect}
+      onDisconnect={topBarProps.onDisconnect}
+      reconnectBusy={topBarProps.reconnectBusy}
+      monitoringPaused={topBarProps.monitoringPaused}
+      defaultContext={topBarProps.defaultContext}
+      favoriteContexts={topBarProps.favoriteContexts}
+      contextAliases={topBarProps.contextAliases}
+      contextTags={topBarProps.contextTags}
+      recentContexts={topBarProps.recentContexts}
+      onSetDefaultContext={topBarProps.onSetDefaultContext}
+      onToggleFavoriteContext={topBarProps.onToggleFavoriteContext}
+      onRenameContext={topBarProps.onRenameContext}
+      pickerSignal={pickerSignal}
+    />
+  ) : null
 
   const handleToggleExplorer = useCallback(() => {
     if (explorerAutoCollapsed) {
@@ -294,7 +326,7 @@ export function AppShell({
           dragging = true
         }
         // Panel starts at zero size, so its edge tracks the pointer.
-        const pulled = inspectorBottom ? startY - ev.clientY : startX - ev.clientX
+        const pulled = (inspectorBottom ? startY - ev.clientY : startX - ev.clientX) / currentTextZoom()
         patch({
           inspectorCollapsed: false,
           inspectorWidthPinned: true,
@@ -368,7 +400,11 @@ export function AppShell({
       <TopBar
         {...topBarProps}
         onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
+        onToggleSidebar={hasExplorer ? handleToggleExplorer : undefined}
+        sidebarOpen={hasExplorer && !explorerCollapsed}
+        contextInSidebar={contextInSidebar}
+        pickerSignal={pickerSignal}
+        onOpenPicker={openPicker}
       />
 
       <div className="app-shell-body">
@@ -377,9 +413,9 @@ export function AppShell({
             {hasExplorer && (
               <>
                 <ContextExplorer
+                  contextPicker={sidebarContextPicker}
                   tab={tab}
                   collapsed={explorerCollapsed}
-                  onToggleCollapse={handleToggleExplorer}
                   view={view}
                   cluster={cluster}
                   activeQuery={activeQuery}

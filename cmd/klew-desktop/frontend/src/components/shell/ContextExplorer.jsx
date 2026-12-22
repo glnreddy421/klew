@@ -1,4 +1,3 @@
-import { AppVersion } from '../AppVersion.jsx'
 import { useMemo } from 'react'
 import {
   ResourcesExplorer,
@@ -10,6 +9,7 @@ import {
   OverviewExplorer,
 } from './explorers/ExplorerPanels.jsx'
 import { SURFACE_META } from '../../lib/constants.js'
+import { ResourceNavFilterButton } from './ResourceNavFilterButton.jsx'
 
 const EXPLORER_TITLES = {
   incident: 'Investigation',
@@ -21,9 +21,10 @@ const EXPLORER_TITLES = {
 }
 
 export function ContextExplorer({
+  /** Current-context picker shown above the explorer header (sidebar open). */
+  contextPicker = null,
   tab,
   collapsed,
-  onToggleCollapse,
   view,
   cluster,
   activeQuery,
@@ -101,24 +102,8 @@ export function ContextExplorer({
   if (tab === 'settings' || tab === 'home') return null
 
   if (collapsed) {
-    if (tab === 'resources') {
-      return (
-        <ResourcesCollapsedExplorer onToggleCollapse={onToggleCollapse} />
-      )
-    }
-    return (
-      <div className="context-explorer context-explorer-collapsed">
-        <button
-          type="button"
-          className="explorer-expand-btn"
-          onClick={onToggleCollapse}
-          title={`Expand ${title}`}
-          aria-label={`Expand ${title} explorer`}
-        >
-          <ChevronRight />
-        </button>
-      </div>
-    )
+    // The top bar's sidebar button opens it again.
+    return tab === 'resources' ? <ResourcesCollapsedExplorer /> : null
   }
 
   return (
@@ -127,38 +112,14 @@ export function ContextExplorer({
       style={{ width: `${width}px`, minWidth: `${width}px` }}
       aria-label={`${title} explorer`}
     >
+      {contextPicker}
       <header className="explorer-header">
         <h2 className="explorer-header-title">{title}</h2>
-        <button
-          type="button"
-          className="explorer-collapse-btn"
-          onClick={onToggleCollapse}
-          title="Collapse explorer"
-          aria-label="Collapse explorer"
-        >
-          <ChevronLeft />
-        </button>
+        {tab === 'resources' && <ResourceNavFilterButton />}
       </header>
       <div className="explorer-scroll">
         {content}
       </div>
-      <AppVersion className="explorer-version" />
     </aside>
-  )
-}
-
-function ChevronLeft() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-      <path d="M10 4L6 8l4 4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function ChevronRight() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-      <path d="M6 4l4 4-4 4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   )
 }

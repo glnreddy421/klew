@@ -9,6 +9,7 @@ import {
 } from '../../lib/resourceNavigation.js'
 import { resourceCategoryToneClass } from '../../lib/resourceCategoryIcons.js'
 import { ResourceCategoryIcon } from '../ResourceCategoryIcon.jsx'
+import { filterCategoriesForNav, useResourceNavFilter } from '../../lib/resourceNavFilter.js'
 
 function Chevron({ open }) {
   return (
@@ -189,12 +190,12 @@ function ResourceGroupSection({
         aria-controls={panelId}
         onClick={onToggle}
       >
-        <Chevron open={expanded} />
         <ResourceCategoryIcon categoryId={category.id} size={16} title={category.label} />
         <span className="resource-nav-group-label">{category.label}</span>
         {categoryCount > 0 && (
           <span className="resource-nav-group-count">{categoryCount}</span>
         )}
+        <Chevron open={expanded} />
       </button>
       {/* Panel stays mounted so open/close can animate; inert keeps hidden rows out of tab order. */}
       <div
@@ -238,7 +239,9 @@ export function ResourceNav({
 }) {
   const [query, setQuery] = useState('')
   const filtering = query.trim() !== ''
-  const { categories: shown, best } = filterCategoriesByQuery(categories, query)
+  const navFilter = useResourceNavFilter()
+  const visible = filterCategoriesForNav(categories, navFilter, selectedResourceId || selectedKind || null, selectedGroupId || null)
+  const { categories: shown, best } = filterCategoriesByQuery(visible, query)
   const bestKey = best ? kindKey(best.kindGroup) : null
 
   function onSearchKeyDown(e) {

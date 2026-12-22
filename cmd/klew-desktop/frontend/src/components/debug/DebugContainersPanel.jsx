@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { HeaderSlot } from '../../context/HeaderSlotContext.jsx'
 import { useDebugContainers } from '../../hooks/useDebugContainers.js'
 import {
   DEBUG_STATES,
   DEBUG_STATE_LABELS,
-  debugCountLabel,
-  debugNamespaces,
   debugOutcome,
   debugRowKey,
   debugScopeNotes,
@@ -42,66 +41,158 @@ function EmptyState({ onBrowsePods }) {
   )
 }
 
-/** Read-only list of every ephemeral (debug) container on pods you can list. */
-export function DebugContainersPanel({ cluster, browseScope, onInspect, onBrowsePods }) {
-  const data = useDebugContainers({ cluster, browseScope })
-  const [namespace, setNamespace] = useState('')
-  const [state, setState] = useState('')
-  const [query, setQuery] = useState('')
+const TARGET_OPTIONS = [
+  { value: '', label: 'Any target' },
+  { value: 'with', label: 'Targets a container' },
+  { value: 'without', label: 'No target' },
+]
 
-  const namespaces = useMemo(() => debugNamespaces(data.items), [data.items])
+function Check({ on }) {
+  return <span className="explorer-filter-check" aria-hidden="true">{on ? '✓' : ''}</span>
+}
+
+/** Filter menu for the debug list: which states and targets to show. */
+function DebugFilterButton({ counts, hiddenStates, onToggleState, target, onTargetChange, onReset }) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef(null)
+  const active = hiddenStates.length > 0 || target !== ''
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onDown = (e) => {
+      if (!rootRef.current?.contains(e.target)) setOpen(false)
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div className="explorer-filter debug-filter" ref={rootRef}>
+      <button
+        type="button"
+        className={`explorer-filter-btn scope-toolbar-btn ${active ? 'is-active' : ''} ${open ? 'is-open' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={active ? 'Filter debug containers (on)' : 'Filter debug containers'}
+        title="Filter"
+      >
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+          <path d="M2.5 4.5h11M4.5 8h7M6.5 11.5h3" strokeLinecap="round" />
+        </svg>
+        {active && <span className="explorer-filter-dot" aria-hidden="true" />}
+      </button>
+      {open && (
+        <div className="explorer-filter-menu debug-filter-menu" role="menu" aria-label="Filter debug containers">
+          <p className="explorer-filter-heading">State</p>
+          {DEBUG_STATES.map((s) => {
+            const shown = !hiddenStates.includes(s)
+            return (
+              <button
+                key={s}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={shown}
+                className="explorer-filter-item is-compact"
+                onClick={() => onToggleState(s)}
+              >
+                <Check on={shown} />
+                <span className={`debug-state tone-${s}`}>{DEBUG_STATE_LABELS[s]}</span>
+                <span className="debug-filter-count muted">{counts[s] || 0}</span>
+              </button>
+            )
+          })}
+          <div className="explorer-filter-sep" role="separator" />
+          <p className="explorer-filter-heading">Target</p>
+          {TARGET_OPTIONS.map((o) => (
+            <button
+              key={o.value || 'any'}
+              type="button"
+              role="menuitemradio"
+              aria-checked={target === o.value}
+              className="explorer-filter-item is-compact"
+              onClick={() => onTargetChange(o.value)}
+            >
+              <Check on={target === o.value} />
+              <span className="explorer-filter-label">{o.label}</span>
+            </button>
+          ))}
+          {active && (
+            <>
+              <div className="explorer-filter-sep" role="separator" />
+              <button type="button" role="menuitem" className="explorer-filter-item is-compact" onClick={onReset}>
+                <Check on={false} />
+                <span className="explorer-filter-label">Show everything</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Read-only list of every ephemeral (debug) container on pods you can list.
+ * Like the kind lists, its title, search, namespace and filter sit in the
+ * toolbar row; the namespace comes from the shared browse scope.
+ */
+export function DebugContainersPanel({ cluster, browseScope, query = '', onInspect, onBrowsePods }) {
+  const data = useDebugContainers({ cluster, browseScope })
+  const [hiddenStates, setHiddenStates] = useState([])
+  const [target, setTarget] = useState('')
+
   const counts = useMemo(() => debugStateCounts(data.items), [data.items])
   const rows = useMemo(
-    () => filterDebugContainers(data.items, { namespace, state, query }),
-    [data.items, namespace, state, query],
+    () => filterDebugContainers(data.items, { hiddenStates, target, query }),
+    [data.items, hiddenStates, target, query],
   )
   const notes = debugScopeNotes(data)
   const firstLoad = data.loading && data.updatedAt === 0
+  const filtered = rows.length !== data.items.length
 
   return (
-    <section className="debug-panel" aria-labelledby="debug-panel-title">
-      <header className="debug-panel-header">
-        <h2 id="debug-panel-title">
-          Debug containers
-          <span className="debug-panel-count" aria-label={`${rows.length} shown of ${data.items.length}`}>
-            {debugCountLabel(rows.length, data.items.length)}
+    <section className="debug-panel" aria-label="Debug containers">
+      <HeaderSlot name="entity-title">
+        <h4
+          className="entity-kind-badge"
+          title={filtered ? `${rows.length} shown of ${data.items.length}` : 'Ephemeral (debug) containers in scope'}
+        >
+          <span className="entity-kind-badge-label">Debug containers</span>
+          <span className="entity-kind-badge-count">
+            {firstLoad ? '…' : filtered ? `${rows.length}/${data.items.length}` : data.items.length}
           </span>
-        </h2>
-        <div className="debug-panel-tools">
-          {data.updatedAt > 0 && <DataAgeLabel updatedAt={data.updatedAt} className="scope-toolbar-hint" />}
-          <RefreshButton onClick={data.refresh} spinning={data.loading} title="Refresh debug containers" />
-        </div>
-      </header>
-
-      {data.items.length > 0 && (
-        <div className="debug-panel-filters">
-          <label>
-            <span className="muted">Namespace</span>
-            <select value={namespace} onChange={(e) => setNamespace(e.target.value)}>
-              <option value="">All ({namespaces.length})</option>
-              {namespaces.map((ns) => <option key={ns} value={ns}>{ns}</option>)}
-            </select>
-          </label>
-          <div className="scope-lens-toggle" role="group" aria-label="State">
-            <button type="button" className={`scope-lens-btn ${state === '' ? 'is-active' : ''}`} aria-pressed={state === ''} onClick={() => setState('')}>
-              All
-            </button>
-            {DEBUG_STATES.map((s) => (
-              <button key={s} type="button" className={`scope-lens-btn ${state === s ? 'is-active' : ''}`} aria-pressed={state === s} onClick={() => setState(s)}>
-                {DEBUG_STATE_LABELS[s]} {counts[s]}
-              </button>
-            ))}
-          </div>
-          <input
-            type="search"
-            className="debug-panel-search"
-            placeholder="Filter by pod, container or image"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Filter debug containers"
-          />
-        </div>
-      )}
+        </h4>
+      </HeaderSlot>
+      <HeaderSlot name="entity-tools">
+        <DebugFilterButton
+          counts={counts}
+          hiddenStates={hiddenStates}
+          onToggleState={(s) => setHiddenStates((prev) => (
+            prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]
+          ))}
+          target={target}
+          onTargetChange={setTarget}
+          onReset={() => {
+            setHiddenStates([])
+            setTarget('')
+          }}
+        />
+        <RefreshButton
+          onClick={data.refresh}
+          spinning={data.loading}
+          title="Refresh debug containers"
+          className="icon-refresh-btn scope-toolbar-refresh-btn"
+        />
+        {data.updatedAt > 0 && <DataAgeLabel updatedAt={data.updatedAt} className="scope-toolbar-hint" />}
+      </HeaderSlot>
 
       {notes.map((n) => <p key={n} className="debug-panel-note">{n}</p>)}
 
@@ -120,7 +211,7 @@ export function DebugContainersPanel({ cluster, browseScope, onInspect, onBrowse
       ) : data.items.length === 0 ? (
         <EmptyState onBrowsePods={onBrowsePods} />
       ) : rows.length === 0 ? (
-        <p className="debug-panel-note">No debug containers match these filters.</p>
+        <p className="debug-panel-note">No debug containers match the search or filters.</p>
       ) : (
         <div className="debug-table-wrap">
           <table className="debug-table">
