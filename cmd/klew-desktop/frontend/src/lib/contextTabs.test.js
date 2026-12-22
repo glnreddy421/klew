@@ -96,3 +96,30 @@ describe('groupContextsForSwitcher', () => {
     expect(out.map((s) => s.id)).toEqual(['all'])
   })
 })
+
+describe('context tabs', () => {
+  it('adds the current context after the pins when it is not pinned', async () => {
+    const { contextTabsFor } = await import('./contextTabs.js')
+    expect(contextTabsFor(['a', 'b'], 'c')).toEqual(['a', 'b', 'c'])
+    expect(contextTabsFor(['a', 'b'], 'a')).toEqual(['a', 'b'])
+    expect(contextTabsFor([], '')).toEqual([])
+  })
+
+  it('lands on the neighbouring tab after closing the current one', async () => {
+    const { contextAfterClose } = await import('./contextTabs.js')
+    expect(contextAfterClose(['a', 'b', 'c'], 'b')).toBe('c')
+    expect(contextAfterClose(['a', 'b', 'c'], 'c')).toBe('b')
+    expect(contextAfterClose(['a'], 'a', ['a', 'x'])).toBe('x')
+    expect(contextAfterClose(['a'], 'a', [])).toBe('')
+  })
+
+  it('scores search matches on name or display name', async () => {
+    const { contextQueryScore } = await import('./contextTabs.js')
+    expect(contextQueryScore('', 'kind-klew-a')).toBe(3)
+    expect(contextQueryScore('kind', 'kind-klew-a')).toBe(3)
+    expect(contextQueryScore('klew', 'kind-klew-a')).toBe(2)
+    expect(contextQueryScore('kka', 'kind-klew-a')).toBe(1)
+    expect(contextQueryScore('stag', 'docker-desktop', 'Docker-desktop-staging01')).toBe(2)
+    expect(contextQueryScore('zz', 'kind-klew-a')).toBe(0)
+  })
+})

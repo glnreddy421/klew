@@ -106,3 +106,43 @@ export function groupContextsForSwitcher(contexts, { favorites = [], recent = []
     { id: 'all', title: fav.length || rec.length ? 'All contexts' : '', items: rest },
   ].filter((s) => s.items.length)
 }
+
+/** Tabs in the top bar: pinned contexts in pin order, plus the current one if it is not pinned. */
+export function contextTabsFor(pinned = [], active = '') {
+  const tabs = normalizeContextTabs(pinned)
+  return active && !tabs.includes(active) ? [...tabs, active] : tabs
+}
+
+/**
+ * Where to go when the tab for `closing` is closed while it is current: the
+ * tab that slides into its place (else the one before), like a browser; with
+ * no other tab, the most recent other context; '' when there is nowhere to go.
+ */
+export function contextAfterClose(tabs = [], closing = '', recent = []) {
+  const i = tabs.indexOf(closing)
+  const others = tabs.filter((n) => n !== closing)
+  if (i >= 0 && others.length) return others[Math.min(i, others.length - 1)]
+  return normalizeContextTabs(recent).find((n) => n !== closing) || ''
+}
+
+/**
+ * How well `query` matches a context, by its name or display name: 3 prefix,
+ * 2 substring, 1 letters in order (kka → kind-klew-a), 0 no match.
+ */
+export function contextQueryScore(query, name = '', alias = '') {
+  const q = String(query || '').trim().toLowerCase()
+  if (!q) return 3
+  let best = 0
+  for (const raw of [name, alias]) {
+    const s = String(raw || '').toLowerCase()
+    if (!s) continue
+    if (s.startsWith(q)) return 3
+    if (s.includes(q)) best = Math.max(best, 2)
+    else if (best < 1) {
+      let j = 0
+      for (const ch of s) if (ch === q[j]) j += 1
+      if (j === q.length) best = 1
+    }
+  }
+  return best
+}

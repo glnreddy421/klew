@@ -1,128 +1,145 @@
-import { useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { HoverTip } from '../HoverTip.jsx'
 import { displayContextName } from '../../lib/clusterContexts.js'
-import { contextEnvTag } from '../../lib/contextTabs.js'
+import { contextAfterClose, contextEnvTag, contextTabsFor } from '../../lib/contextTabs.js'
 import { FavoriteStarIcon } from './ContextActionIcons.jsx'
 
-/** Pinned contexts shown before the bar needs expanding. */
-export const PINNED_BAR_COLLAPSED = 4
-const EXPANDED_KEY = 'klew.pinnedBarExpanded'
-
-function readExpanded() {
-  try {
-    return localStorage.getItem(EXPANDED_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
 /**
- * The top bar's hotbar: contexts the user pinned, in pin order, one click to
- * switch. Shows the first few; the rest expand in place. ⌘1–⌘9 follow the
- * same order.
+ * Context tabs in the top bar, like browser tabs: one per pinned context, in
+ * pin order, plus the current context when it is not pinned (a temporary tab
+ * with a pin button). Tabs share the width and squeeze like Chrome's, then
+ * scroll. Every tab has ✕: it unpins the tab, and closing the current tab
+ * moves to the tab beside it. ⌘1–⌘9 follow the pinned order; + opens the
+ * quick switcher.
  */
 export function PinnedContextBar({
   pinned = [],
   active = '',
   locked = false,
+  recentContexts = [],
   contextAliases = {},
   contextTags = {},
   onSelect,
   onUnpin,
-  onOpenPicker,
+  onPin,
+  onOpenSwitcher,
 }) {
-  const [expanded, setExpandedState] = useState(readExpanded)
-  function setExpanded(next) {
-    setExpandedState(next)
-    try {
-      localStorage.setItem(EXPANDED_KEY, next ? '1' : '0')
-    } catch {
-      /* storage unavailable: keep it for this session */
+  const stripRef = useRef(null)
+  const tabs = contextTabsFor(pinned, active)
+
+  // Keep the current tab in view when it changes or tabs are added.
+  useEffect(() => {
+    const strip = stripRef.current
+    const el = strip?.querySelector('.context-tab.is-active')
+    if (!strip || !el) return
+    const left = el.offsetLeft
+    const right = left + el.offsetWidth
+    if (left < strip.scrollLeft) strip.scrollLeft = left - 8
+    else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth + 8
+  }, [active, tabs.length])
+
+  // A vertical wheel scrolls the strip sideways once tabs are at their narrowest.
+  function onWheel(e) {
+    const strip = stripRef.current
+    if (!strip || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+    strip.scrollLeft += e.deltaY
+  }
+
+  function close(name) {
+    const isPinned = pinned.includes(name)
+    if (name === active) {
+      const next = contextAfterClose(tabs, name, recentContexts)
+      if (!next || locked) return
+      onSelect?.(next)
     }
+    if (isPinned) onUnpin?.(name)
   }
-
-  if (!pinned.length) {
-    return (
-      <button
-        type="button"
-        className="pinned-context-empty"
-        onClick={onOpenPicker}
-        title="Pin contexts from the list to keep them here"
-      >
-        <FavoriteStarIcon size={12} />
-        <span>Pin contexts</span>
-      </button>
-    )
-  }
-
-  const overflow = pinned.length > PINNED_BAR_COLLAPSED
-  let shown = expanded || !overflow ? pinned : pinned.slice(0, PINNED_BAR_COLLAPSED)
-  // Keep the active context visible when it is pinned past the fold.
-  if (!expanded && overflow && pinned.includes(active) && !shown.includes(active)) {
-    shown = [...shown.slice(0, PINNED_BAR_COLLAPSED - 1), active]
-  }
-  const hiddenCount = pinned.length - shown.length
 
   return (
-    <div className={`pinned-context-bar ${expanded ? 'is-expanded' : ''}`} role="list" aria-label="Pinned contexts">
-      {shown.map((name) => {
-        const index = pinned.indexOf(name)
-        const label = displayContextName(contextAliases, name)
-        const fullLabel = displayContextName(contextAliases, name, { truncate: false })
-        const env = contextEnvTag(contextTags?.[name])
-        const isActive = name === active
-        return (
-          <div key={name} className={`pinned-context-chip ${isActive ? 'is-active' : ''}`} role="listitem">
-            <HoverTip
-              label={isActive ? `${fullLabel} (current)` : locked ? 'Context locked' : `Switch to ${fullLabel}`}
-              detail={locked && !isActive
-                ? 'Stop the investigation to switch context.'
-                : index < 9 ? `⌘${index + 1}` : undefined}
-              side="bottom"
+    <div className="context-tabs" role="tablist" aria-label="Context tabs">
+      <div className="context-tabs-strip" ref={stripRef} onWheel={onWheel}>
+        {tabs.map((name) => {
+          const index = pinned.indexOf(name)
+          const isPinned = index >= 0
+          const isActive = name === active
+          const label = displayContextName(contextAliases, name, { truncate: false })
+          const env = contextEnvTag(contextTags?.[name])
+          const closeTarget = isActive ? contextAfterClose(tabs, name, recentContexts) : name
+          const canClose = isActive ? Boolean(closeTarget) && !locked : true
+          const tip = isActive
+            ? `${label} (current)`
+            : locked ? 'Context locked' : `Switch to ${label}`
+          const detail = locked && !isActive
+            ? 'Stop the investigation to switch context.'
+            : [label !== name ? name : '', isPinned && index < 9 ? `⌘${index + 1}` : '', !isPinned ? 'Not pinned' : '']
+              .filter(Boolean).join(' · ') || undefined
+          const closeTitle = !canClose
+            ? (locked ? 'Stop the investigation to switch context' : 'No other context to switch to')
+            : isActive
+              ? `Close tab and switch to ${displayContextName(contextAliases, closeTarget, { truncate: false })}`
+              : isPinned ? 'Close tab (unpin)' : 'Close tab'
+          return (
+            <div
+              key={name}
+              className={[
+                'context-tab',
+                isActive ? 'is-active' : '',
+                isPinned ? '' : 'is-temporary',
+              ].filter(Boolean).join(' ')}
             >
+              <HoverTip label={tip} detail={detail} side="bottom" className="context-tab-tip">
+                <button
+                  type="button"
+                  role="tab"
+                  className="context-tab-main"
+                  onClick={() => !locked && !isActive && onSelect?.(name)}
+                  onAuxClick={(e) => { if (e.button === 1 && canClose) close(name) }}
+                  disabled={locked && !isActive}
+                  aria-selected={isActive}
+                  aria-label={label}
+                >
+                  <span className={`context-env-dot tone-${env ? env.tone : 'none'}`} aria-hidden="true" />
+                  <span className="context-tab-label mono">{label}</span>
+                </button>
+              </HoverTip>
+              {!isPinned && (
+                <button
+                  type="button"
+                  className="context-tab-action is-pin"
+                  onClick={() => onPin?.(name)}
+                  aria-label={`Pin ${label} as a tab`}
+                  title="Pin as a tab"
+                >
+                  <FavoriteStarIcon size={11} />
+                </button>
+              )}
               <button
                 type="button"
-                className="pinned-context-chip-main"
-                onClick={() => !locked && !isActive && onSelect?.(name)}
-                disabled={locked && !isActive}
-                aria-current={isActive ? 'true' : undefined}
-                aria-label={`Switch to ${fullLabel}`}
+                className="context-tab-action is-close"
+                onClick={() => close(name)}
+                disabled={!canClose}
+                aria-label={`Close tab ${label}`}
+                title={closeTitle}
               >
-                {env && <span className={`context-env-dot tone-${env.tone}`} aria-hidden="true" />}
-                <span className="mono">{label}</span>
+                <svg viewBox="0 0 16 16" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 4l8 8M12 4l-8 8" />
+                </svg>
               </button>
-            </HoverTip>
-            <button
-              type="button"
-              className="pinned-context-chip-close"
-              onClick={() => onUnpin?.(name)}
-              aria-label={`Unpin ${fullLabel}`}
-              title={`Unpin ${fullLabel}`}
-            >
-              <svg viewBox="0 0 16 16" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                <path d="M4 4l8 8M12 4l-8 8" />
-              </svg>
-            </button>
-          </div>
-        )
-      })}
-      {overflow && (
-        <button
-          type="button"
-          className="pinned-context-toggle"
-          onClick={() => setExpanded(!expanded)}
-          aria-expanded={expanded}
-          title={expanded ? 'Show fewer pinned contexts' : `Show all ${pinned.length} pinned contexts`}
-        >
-          {expanded ? (
-            <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M10 4L6 8l4 4" />
-            </svg>
-          ) : (
-            <>+{hiddenCount}</>
-          )}
-        </button>
-      )}
+            </div>
+          )
+        })}
+      </div>
+      <button
+        type="button"
+        className="context-tabs-add"
+        onClick={onOpenSwitcher}
+        aria-label="Open a context"
+        title="Open a context (⌘P)"
+      >
+        <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+          <path d="M8 3v10M3 8h10" />
+        </svg>
+      </button>
     </div>
   )
 }

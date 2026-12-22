@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { tileColumns, tilePages } from '../lib/homeTiles.js'
 import { createPortal } from 'react-dom'
 import { ClusterCloudIcon } from './shell/ClusterCloudIcon.jsx'
 import { ClusterFetchPanel } from './ClusterFetchPanel.jsx'
@@ -142,12 +143,10 @@ export function ClusterHomeList({
           No contexts match this search{filtering ? ' or tag' : ''}.
         </p>
       ) : layout === 'tiles' ? (
-        <ul
-          className="klew-tiles"
-          aria-label="Contexts"
-          style={{ '--klew-tile-cols': Math.min(rows.length, rows.length > 6 ? 4 : 3) }}
-        >
-          {rows.map((c) => {
+        <TilePager
+          rows={rows}
+          activeName={active}
+          renderTile={(c) => {
             const isActive = c.name === active
             const isDefault = c.name === defaultContext
             const isFavorite = isFavoriteContext(favoriteContexts, c.name)
@@ -258,8 +257,8 @@ export function ClusterHomeList({
                 </span>
               </li>
             )
-          })}
-        </ul>
+          }}
+        />
       ) : (
         <div className="entity-table-scroll">
           <table className="entity-table-grid klew-contexts-grid">
@@ -698,4 +697,156 @@ function statusTip(status) {
     default:
       return { label: status?.label || '', detail: '' }
   }
+}
+
+/**
+ * Context tiles. Up to two rows show as a plain wrapping grid; past that the
+ * tiles split into pages of two rows that slide sideways (arrows, dots, swipe).
+ */
+function TilePager({ rows, activeName, renderTile }) {
+  const boxRef = useRef(null)
+  const [width, setWidth] = useState(Infinity)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // Arrows take 80px when paged; plan for them so the count does not flip.
+  const cols = tileColumns(rows.length, width - 80)
+  const pages = tilePages(rows, cols)
+  const scrollerRef = useRef(null)
+  const targetRef = useRef(null)
+  const [page, setPage] = useState(0)
+
+  // Open on the page that holds the active context.
+  const activePage = Math.max(0, pages.findIndex((p) => p.some((c) => c.name === activeName)))
+  useEffect(() => {
+    const el = scrollerRef.current
+    if (!el) return
+    el.scrollTo({ left: activePage * el.clientWidth })
+    setPage(activePage)
+  }, [activePage, pages.length, cols])
+
+  if (pages.length <= 1) {
+    return (
+      <div className="klew-tiles-box" ref={boxRef}>
+        <ul className="klew-tiles" aria-label="Contexts" style={{ '--klew-tile-cols': cols }}>
+          {rows.map(renderTile)}
+        </ul>
+      </div>
+    )
+  }
+
+  const go = (n) => {
+    const el = scrollerRef.current
+    if (!el) return
+    const next = Math.max(0, Math.min(pages.length - 1, n))
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    targetRef.current = next
+    setPage(next)
+    slideTo(el, next * el.clientWidth, reduce ? 0 : 280, () => { targetRef.current = null })
+  }
+  // Swipes and trackpad scrolls set the page; a click's own smooth scroll
+  // does not flicker the dots through the pages it passes.
+  const onScroll = (e) => {
+    const el = e.currentTarget
+    if (!el.clientWidth) return
+    const at = Math.round(el.scrollLeft / el.clientWidth)
+    if (targetRef.current != null) return
+    setPage(at)
+  }
+  const onKeyDown = (e) => {
+    if (e.target !== e.currentTarget) return
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(page + 1) }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); go(page - 1) }
+  }
+
+  return (
+    <div className="klew-tiles-box" ref={boxRef}>
+    <div className="klew-tiles-slider" style={{ '--klew-tile-cols': cols }}>
+      <button
+        type="button"
+        className="klew-tiles-arrow is-prev"
+        onClick={() => go(page - 1)}
+        disabled={page === 0}
+        aria-label="Previous contexts"
+      >
+        ‹
+      </button>
+      <div
+        className="klew-tiles-scroller"
+        ref={scrollerRef}
+        onScroll={onScroll}
+        onKeyDown={onKeyDown}
+        tabIndex={0}
+        aria-label={`Contexts, page ${page + 1} of ${pages.length}`}
+      >
+        {pages.map((p, i) => (
+          <ul key={i} className="klew-tiles klew-tiles-page" aria-label={`Contexts page ${i + 1}`}>
+            {p.map(renderTile)}
+          </ul>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="klew-tiles-arrow is-next"
+        onClick={() => go(page + 1)}
+        disabled={page >= pages.length - 1}
+        aria-label="Next contexts"
+      >
+        ›
+      </button>
+      <div className="klew-tiles-dots" role="tablist" aria-label="Context pages">
+        {pages.map((_, i) => (
+          <button
+            key={i}
+            type="button"
+            role="tab"
+            aria-selected={i === page}
+            aria-label={`Page ${i + 1}`}
+            className={i === page ? 'is-active' : ''}
+            onClick={() => go(i)}
+          />
+        ))}
+        <span className="klew-tiles-page-count">{page + 1} / {pages.length}</span>
+      </div>
+    </div>
+    </div>
+  )
+}
+
+/**
+ * Scrolls `el` sideways to `left` over `ms` (ease-out). Done by hand, with
+ * snapping paused, because smooth programmatic scrolling is not reliable in
+ * every web view.
+ */
+function slideTo(el, left, ms, onDone) {
+  if (el._slideFrame) cancelAnimationFrame(el._slideFrame)
+  clearTimeout(el._slideTimer)
+  const from = el.scrollLeft
+  const finish = () => {
+    if (el._slideFrame) cancelAnimationFrame(el._slideFrame)
+    clearTimeout(el._slideTimer)
+    el._slideFrame = null
+    el.scrollLeft = left
+    el.style.scrollSnapType = ''
+    onDone?.()
+  }
+  if (!ms || from === left) {
+    finish()
+    return
+  }
+  const start = performance.now()
+  el.style.scrollSnapType = 'none'
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / ms)
+    el.scrollLeft = from + (left - from) * (1 - (1 - t) ** 3)
+    if (t < 1) el._slideFrame = requestAnimationFrame(step)
+    else finish()
+  }
+  el._slideFrame = requestAnimationFrame(step)
+  // Frames can stall (hidden or busy view): land on the page regardless.
+  el._slideTimer = setTimeout(finish, ms + 120)
 }
