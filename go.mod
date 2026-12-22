@@ -2,6 +2,8 @@ module github.com/glnreddy421/klew/v2
 
 go 1.27.0
 
+toolchain go1.27.5
+
 require (
 	cel.dev/cel-go v0.33.4
 	github.com/creack/pty v1.1.24
