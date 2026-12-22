@@ -4,10 +4,18 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-22
+
 ### Desktop
 
 - **Debug a pod** — a **Debug** button in the inspector for pods builds a `kubectl debug` command to copy and run yourself: pick the target container (the failing one by default), a debug image (netshoot, busybox, alpine, ubuntu or your own), the shell, and whether to debug a copy of the pod (`--copy-to`, with `--share-processes`) so the original stays untouched. The command follows kubectl's rules: `--target` is left out with `--copy-to`, which kubectl rejects. A note explains that an ephemeral container is a write that needs `patch pods/ephemeralcontainers` and cannot be removed once added, and Klew shows whether you have that permission (or `create pods` for a copy). Klew never runs the command.
 - **Debug containers** — a new page under **Workloads** lists every ephemeral (debug) container on pods you can list: namespace, pod, container, image, target, state, start time, and exit code or reason for finished ones, which stay on the pod until it is deleted. Filter by namespace, state or name, and click a row to open the pod. It refreshes every 30 seconds while the window is visible. Without permission to list pods in every namespace it checks the namespaces in your browse scope instead and says so; very large clusters stop after 20,000 pods, also with a note.
+- **Context tabs and quick switcher** — pinned contexts open as tabs in the top bar, plus a tab for the current context when it is not pinned. Tabs squeeze like a browser's (200px down to 112px, then the strip scrolls), and every tab has ✕; closing the current tab moves to the one beside it. ⌘1–9 switch to pinned tabs, and ⌘P (or **+** after the tabs) opens a quick switcher that searches every context, pinned and recent first.
+- **Context picker** — the top of the sidebar (or the top bar, when the sidebar is hidden) picks the context, grouped into Pinned, Recent and All, with prod / stage / dev badges from your tags. ✎ renames a context's display name (clear it to reset) and ☆ pins it.
+- **Home pages sideways** — with more than two rows of contexts, Home pages sideways with arrows, dots, swipe or ← →, and opens on the active context's page. Columns follow the window width.
+- **Text size** — Settings → Appearance → **Text size** (90–160%, default 100%) scales the sidebar and main panel together; ⌘+, ⌘− and ⌘0 change it anywhere. It replaces the old top bar size. Table text and the main toolbar are a step larger.
+- **Usage graphs** — the Overview CPU and memory cards graph usage over the last 30 minutes, with request and limit lines; without metrics-server they graph requests and limits. History is kept in memory only.
+- **Compact shell** — a hidden macOS title bar with a compact top bar and sidebar toggle, a restyled sidebar with a filter menu for groups and kinds, and the app version in Settings and on Home (hover for the commit and build date). The namespace menu stays inside the window and only its list scrolls.
 
 ### Investigations
 
@@ -22,6 +30,14 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 - **Memory before and around OOM kills** — Klew now reports a container whose working set is at 90% or more of its memory limit (with metrics-server), and a heap cap (`-Xmx`, `-XX:MaxRAMPercentage`, `--max-old-space-size`, `GOMEMLIMIT`, from the command or a literal `JAVA_OPTS`-style variable) at or above the limit. For an OOM-killed container it also names a heap that leaves little room outside it and a memory-backed emptyDir whose files count against the limit, including a container OOM-killed while it starts because an earlier run filled that volume. A pod evicted for node memory pressure is shown as Evicted rather than Failed, with how much memory it used against its request, and its shutdown exit 137 is no longer read as an OOM kill. Only the heap flag is kept from those variables, never the rest of the value.
 - **Helm upgrade behind a rollout** — when the workload change pinned at the top of an investigation was a rollout caused by a Helm upgrade, it now names the release, revision, chart version change and changed values, for example `shop-api changed 5m before the incident started: rev 4 (env), from Helm upgrade shop rev 7 (values: env.DATABASE_URL)`. Only the names of changed values are shown, never the values. The same link appears on the rollout in the timeline, in `klew investigate` and in the MCP result (`pinned_change.change.helm`). Helm history is read only for Helm-managed workloads, once per spec change; without permission to list Secrets the rollout is shown without the link.
 - **Stuck Helm releases** — a new built-in rule, `helm-release-stuck`, reports a Helm release whose latest revision has been `pending-install`, `pending-upgrade` or `pending-rollback` for more than 10 minutes, usually left by an interrupted or timed-out Helm run. Helm refuses every further install, upgrade or rollback of it ("another operation is in progress"). The problem names the revision, how long it has been pending, Helm's description and the last deployed revision. Klew lists only release records labelled pending, so the check costs little. Helm keeps release history only in Secrets (or ConfigMaps): without permission to list Secrets, the investigation's gaps name the releases it could not check, for example `helm-releases (needs list secrets; Helm releases orders not checked …)`.
+
+### Claude plugin
+
+- **Plugin 2.3.0** — the plugin in the `glnreddy421/klew` marketplace is 2.3.0. It runs the `klew` on your `PATH`, so the investigation changes above arrive once `klew` itself is 2.3.0: `brew upgrade glnreddy421/klew/klew-cli`.
+
+### Security
+
+- **Go toolchain** — builds use Go 1.27.5, which fixes a reachable `net/http` vulnerability in Go 1.27.0 ([GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052)). Kubernetes client libraries are updated to 0.38.
 
 ## [2.2.1] — 2026-12-03
 
