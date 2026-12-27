@@ -4,6 +4,8 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-12-27
+
 ### Desktop
 
 - **New KLEW lettering** — Home shows the Klew mark with the one-line KLEW logo used on klew.dev, in place of the dotted lettering.
@@ -619,6 +621,8 @@ Major release: redesigned **Resources** workbench, shell inspector, terminal wor
 
 - Prior desktop and CLI improvements; see git history and GitHub releases.
 
+[2.4.0]: https://github.com/glnreddy421/klew/releases/tag/v2.4.0
+[2.3.0]: https://github.com/glnreddy421/klew/releases/tag/v2.3.0
 [2.2.1]: https://github.com/glnreddy421/klew/releases/tag/v2.2.1
 [2.2.0]: https://github.com/glnreddy421/klew/releases/tag/v2.2.0
 [2.1.0]: https://github.com/glnreddy421/klew/releases/tag/v2.1.0
