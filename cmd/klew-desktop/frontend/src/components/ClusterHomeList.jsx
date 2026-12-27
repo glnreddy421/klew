@@ -17,7 +17,7 @@ import {
   orderContextsForDisplay,
   tagsForContext,
 } from '../lib/clusterContexts.js'
-import { FavoriteStarIcon, LaunchDefaultIcon } from './shell/ContextActionIcons.jsx'
+import { PinIcon, LaunchDefaultIcon } from './shell/ContextActionIcons.jsx'
 import { ContextRecordingToggle } from './shell/ContextRecordingToggle.jsx'
 import { HoverTip } from './HoverTip.jsx'
 
@@ -214,20 +214,20 @@ export function ClusterHomeList({
                   <ContextRecordingToggle contextName={c.name} className="klew-tile-record-btn" />
                   {onToggleFavoriteContext && (
                     <HoverTip
-                      label={isFavorite ? 'Favorite' : 'Add favorite'}
+                      label={isFavorite ? 'Pinned' : 'Pin'}
                       detail={isFavorite
-                        ? 'Shown first on Contexts. Click to remove.'
-                        : 'Pin this context for quick access. Click to favorite.'}
+                        ? 'Shown first here and in the left strip. Click to unpin.'
+                        : 'Show this context first here and in the left strip.'}
                     >
                       <button
                         type="button"
                         className={['cluster-home-pin', isFavorite ? 'is-favorite' : ''].filter(Boolean).join(' ')}
-                        aria-label={isFavorite ? `Unfavorite ${c.name}` : `Favorite ${c.name}`}
+                        aria-label={isFavorite ? `Unpin ${c.name}` : `Pin ${c.name}`}
                         aria-pressed={isFavorite}
                         onClick={() => onToggleFavoriteContext(c.name)}
                         disabled={busy}
                       >
-                        <FavoriteStarIcon filled={isFavorite} size={16} />
+                        <PinIcon filled={isFavorite} size={16} />
                       </button>
                     </HoverTip>
                   )}
@@ -354,7 +354,7 @@ export function ClusterHomeList({
                           {displayContextName(contextAliases, c.name)}
                         </span>
                         {isFavorite && (
-                          <FavoriteStarIcon filled size={13} className="cluster-home-fav-inline" />
+                          <PinIcon filled size={13} className="cluster-home-fav-inline" />
                         )}
                         {isDefault && (
                           <span className="cluster-home-default-badge" title="Launch default on Home">
@@ -409,20 +409,20 @@ export function ClusterHomeList({
                         </HoverTip>
                         {onToggleFavoriteContext && (
                           <HoverTip
-                            label={isFavorite ? 'Favorite' : 'Add favorite'}
+                            label={isFavorite ? 'Pinned' : 'Pin'}
                             detail={isFavorite
-                              ? 'Shown first on Contexts. Click to remove.'
-                              : 'Pin this context for quick access.'}
+                              ? 'Shown first here and in the left strip. Click to unpin.'
+                              : 'Show this context first here and in the left strip.'}
                           >
                             <button
                               type="button"
                               className={['cluster-home-pin', isFavorite ? 'is-favorite' : ''].filter(Boolean).join(' ')}
-                              aria-label={isFavorite ? `Unfavorite ${c.name}` : `Favorite ${c.name}`}
+                              aria-label={isFavorite ? `Unpin ${c.name}` : `Pin ${c.name}`}
                               aria-pressed={isFavorite}
                               onClick={() => onToggleFavoriteContext(c.name)}
                               disabled={busy}
                             >
-                              <FavoriteStarIcon filled={isFavorite} size={18} />
+                              <PinIcon filled={isFavorite} size={18} />
                             </button>
                           </HoverTip>
                         )}

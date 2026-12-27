@@ -15,6 +15,7 @@ import {
   shouldAutoCollapseExplorer,
 } from '../../lib/shellLayout.js'
 import { ContextExplorer } from './ContextExplorer.jsx'
+import { ContextHotbar } from './ContextHotbar.jsx'
 import { InspectorPanel } from './InspectorPanel.jsx'
 import { ContextPicker, TopBar } from '../TopBar.jsx'
 import { useShellLayout } from '../../hooks/useShellLayout.js'
@@ -22,6 +23,10 @@ import { ShellInspectorProvider } from '../../context/ShellInspectorContext.jsx'
 import { defaultRelations } from './explorers/ExplorerPanels.jsx'
 import { animateIn } from '../../lib/motion.js'
 import { currentTextZoom } from '../../lib/textScale.js'
+import { contextStatusTone } from '../../lib/contextHotbar.js'
+
+/** Must match --context-hotbar-w in style.css. */
+const HOTBAR_WIDTH = 52
 const EXPLORER_MIN = 180
 const INSPECTOR_MIN = 280
 const INSPECTOR_BOTTOM_MIN = 200
@@ -106,6 +111,19 @@ export function AppShell({
   const viewportWidth = useViewportWidth()
   const hasExplorer = showExplorer && !TABS_WITHOUT_EXPLORER.has(tab)
 
+  // Pinned contexts on the far left, everywhere but Home (which lists them all).
+  const showHotbar = Boolean(topBarProps) && topBarProps.showContextTabs !== false
+  const [switcherOpen, setSwitcherOpen] = useState(false)
+  const pinnedContexts = useMemo(() => {
+    const known = new Set((cluster?.contexts || []).map((c) => c?.name))
+    return (topBarProps?.favoriteContexts || []).filter((n) => known.has(n))
+  }, [cluster?.contexts, topBarProps?.favoriteContexts])
+  // The clicked context counts as current at once, while the cluster connects.
+  const target = topBarProps?.connectingTarget
+  const hotbarActive = switching && target?.kind === 'context' && target.name
+    ? target.name
+    : (cluster?.selectedContext || cluster?.currentContext || '')
+
   const inspectorLayoutCollapsed = showInspector && layout.inspectorCollapsed
   const inspectorBottom = layout.inspectorPlacement === 'bottom'
 
@@ -124,7 +142,7 @@ export function AppShell({
     && !explorerAutoSuppressed
     && shouldAutoCollapseExplorer({
       viewportWidth,
-      railWidth: 0,
+      railWidth: showHotbar ? HOTBAR_WIDTH : 0,
       explorerWidth: layout.explorerWidth,
       inspectorWidth: layout.inspectorWidth,
       minWorkspace: WORKSPACE_MIN_WIDTH
@@ -134,8 +152,6 @@ export function AppShell({
   const explorerCollapsed = layout.explorerCollapsed || explorerAutoCollapsed
 
   // The context picker heads the sidebar when it is open, else it stays in the top bar.
-  const [pickerSignal, setPickerSignal] = useState(0)
-  const openPicker = useCallback(() => setPickerSignal((n) => n + 1), [])
   const contextInSidebar = hasExplorer && !explorerCollapsed && topBarProps?.showContextTabs !== false
   const sidebarContextPicker = contextInSidebar ? (
     <ContextPicker
@@ -159,7 +175,6 @@ export function AppShell({
       onSetDefaultContext={topBarProps.onSetDefaultContext}
       onToggleFavoriteContext={topBarProps.onToggleFavoriteContext}
       onRenameContext={topBarProps.onRenameContext}
-      pickerSignal={pickerSignal}
     />
   ) : null
 
@@ -403,11 +418,34 @@ export function AppShell({
         onToggleSidebar={hasExplorer ? handleToggleExplorer : undefined}
         sidebarOpen={hasExplorer && !explorerCollapsed}
         contextInSidebar={contextInSidebar}
-        pickerSignal={pickerSignal}
-        onOpenPicker={openPicker}
+        switcherOpen={switcherOpen}
+        onSwitcherOpenChange={setSwitcherOpen}
       />
 
       <div className="app-shell-body">
+        {showHotbar && (
+          <ContextHotbar
+            pinned={pinnedContexts}
+            active={hotbarActive}
+            statusTone={contextStatusTone({
+              connection: topBarProps.connection,
+              monitoringPaused: topBarProps.monitoringPaused,
+              reconnectBusy: topBarProps.reconnectBusy,
+              syncError: cluster?.syncError,
+            })}
+            connecting={switching}
+            locked={topBarProps.running || topBarProps.starting}
+            contextAliases={topBarProps.contextAliases}
+            contextTags={topBarProps.contextTags}
+            contextLetters={topBarProps.contextLetters}
+            onSelect={topBarProps.onSelectContextTab}
+            onTogglePin={topBarProps.onToggleFavoriteContext}
+            onReorder={topBarProps.onReorderPinnedContexts}
+            onRename={topBarProps.onRenameContext}
+            onLettersChange={topBarProps.onContextLettersChange}
+            onOpenSwitcher={() => setSwitcherOpen(true)}
+          />
+        )}
         <div className="app-shell-main">
           <div className={`app-shell-panes ${inspectorBottom ? 'inspector-bottom' : 'inspector-right'}`}>
             {hasExplorer && (

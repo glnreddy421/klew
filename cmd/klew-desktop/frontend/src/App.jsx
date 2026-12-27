@@ -64,6 +64,7 @@ import {
   toggleRecordedContext,
   upsertContextDetails,
 } from './lib/clusterContexts.js'
+import { applyPinnedOrder, setContextLetters } from './lib/contextHotbar.js'
 import { addContextTab, closeContextTab, pruneContextTabs, touchRecentContext } from './lib/contextTabs.js'
 import { registerSettingsRefreshHandler, scheduleSettingsCacheRefresh } from './lib/settingsCache'
 import { applyTheme } from './lib/themes'
@@ -1153,12 +1154,24 @@ export default function App() {
     setPreferences({ defaultContext: current === name ? '' : name })
   }, [prefs.defaultContext, setPreferences])
 
+  // Changing the pins must not re-run the launch choice (default, else first
+  // pin) and switch cluster, so it counts as the user having picked.
   const onToggleFavoriteContext = useCallback((name) => {
     if (!name) return
+    setContextUserPicked(true)
     setPreferences({
       favoriteContexts: toggleFavoriteContext(prefs.favoriteContexts, name),
     })
   }, [prefs.favoriteContexts, setPreferences])
+
+  const onReorderPinnedContexts = useCallback((order) => {
+    setContextUserPicked(true)
+    setPreferences({ favoriteContexts: applyPinnedOrder(prefs.favoriteContexts, order) })
+  }, [prefs.favoriteContexts, setPreferences])
+
+  const onContextLettersChange = useCallback((name, letters) => {
+    setPreferences({ contextLetters: setContextLetters(prefs.contextLetters, name, letters) })
+  }, [prefs.contextLetters, setPreferences])
 
   const onToggleRecordedContext = useCallback((name) => {
     if (!name) return
@@ -1295,6 +1308,9 @@ export default function App() {
           onSetDefaultContext,
           onToggleFavoriteContext,
           onRenameContext,
+          contextLetters: prefs.contextLetters,
+          onReorderPinnedContexts,
+          onContextLettersChange,
           onAddContextTag,
           onRemoveContextTag,
           panelOpen: consoleDock.expanded,

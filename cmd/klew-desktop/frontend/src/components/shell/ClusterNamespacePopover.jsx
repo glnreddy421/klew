@@ -6,7 +6,7 @@ import { displayContextName, orderContextsForDisplay } from '../../lib/clusterCo
 import { contextEnvTag, groupContextsForSwitcher } from '../../lib/contextTabs.js'
 import { ClusterCloudIcon } from './ClusterCloudIcon.jsx'
 import { ContextRecordingToggle } from './ContextRecordingToggle.jsx'
-import { FavoriteStarIcon } from './ContextActionIcons.jsx'
+import { PinIcon } from './ContextActionIcons.jsx'
 import {
   allBrowseScope,
   browseScopeLabel,
@@ -277,7 +277,7 @@ export function ContextPopover({
   reconnectBusy = false,
   monitoringPaused = false,
   favoriteContexts = [],
-  /** Pins or unpins a context (pinned contexts sit in the top bar). */
+  /** Pins or unpins a context (pinned contexts sit in the left strip). */
   onToggleFavoriteContext,
   /** Sets a context's display name; an empty name goes back to the kube name. */
   onRenameContext,
@@ -287,17 +287,8 @@ export function ContextPopover({
   contextTags = {},
   /** Context names, most recently used first (the list's Recent section). */
   recentContexts = [],
-  /** Bump to open the list from outside (keyboard shortcut). */
-  openSignal = 0,
 }) {
   const { open, setOpen, anchorRef, panelRef } = usePopover()
-  // Opens on a new signal only, so mounting (e.g. the sidebar reopening) never pops it open.
-  const seenSignalRef = useRef(openSignal)
-  useEffect(() => {
-    if (openSignal === seenSignalRef.current) return
-    seenSignalRef.current = openSignal
-    if (!disabled) setOpen(true)
-  }, [openSignal, disabled, setOpen])
   const { filter, setFilter, inputRef } = usePopoverFilter(open)
   const [renaming, setRenaming] = useState('')
   useEffect(() => {
@@ -384,7 +375,7 @@ export function ContextPopover({
         open={open}
         anchorRef={anchorRef}
         panelRef={panelRef}
-        className="shell-scope-popover"
+        className="shell-scope-popover context-picker-popover"
         role="listbox"
         ariaLabel="Context"
       >
@@ -484,8 +475,8 @@ export function ContextPopover({
                     {onToggleFavoriteContext && (
                       <button
                         type="button"
-                        className={`shell-popover-conn-btn shell-popover-star-btn ${favoriteContexts.includes(c.name) ? 'is-pinned' : ''}`}
-                        title={favoriteContexts.includes(c.name) ? `Unpin ${label} from the top bar` : `Pin ${label} to the top bar`}
+                        className={`shell-popover-conn-btn shell-popover-pin-toggle ${favoriteContexts.includes(c.name) ? 'is-pinned' : ''}`}
+                        title={favoriteContexts.includes(c.name) ? `Unpin ${label} from the left strip` : `Pin ${label} to the left strip`}
                         aria-label={favoriteContexts.includes(c.name) ? `Unpin ${label}` : `Pin ${label}`}
                         aria-pressed={favoriteContexts.includes(c.name)}
                         onClick={(e) => {
@@ -493,7 +484,7 @@ export function ContextPopover({
                           onToggleFavoriteContext(c.name)
                         }}
                       >
-                        <FavoriteStarIcon filled={favoriteContexts.includes(c.name)} size={14} />
+                        <PinIcon filled={favoriteContexts.includes(c.name)} size={14} />
                       </button>
                     )}
                     <ConnectionButton

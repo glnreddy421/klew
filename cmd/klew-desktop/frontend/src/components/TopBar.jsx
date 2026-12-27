@@ -3,7 +3,6 @@ import { SidebarIcon } from './shell/SidebarIcon.jsx'
 import { TerminalGlyph } from './DockLauncher'
 import { WindowIsMaximised, WindowToggleMaximise, Environment } from '../../wailsjs/runtime/runtime'
 import { ContextPopover } from './shell/ClusterNamespacePopover.jsx'
-import { PinnedContextBar } from './shell/PinnedContextBar.jsx'
 import { QuickContextSwitcher } from './shell/QuickContextSwitcher.jsx'
 import { EventRecordingDot } from './shell/EventRecordingDot.jsx'
 import { HoverTip } from './HoverTip.jsx'
@@ -21,7 +20,6 @@ export function ContextPicker({
   connectingTarget = null,
   favoriteContexts = [],
   recentContexts = [],
-  pickerSignal = 0,
   className = '',
   ...rest
 }) {
@@ -37,7 +35,6 @@ export function ContextPicker({
         contextLocked={running || starting}
         favoriteContexts={favoriteContexts}
         recentContexts={recentContexts.filter((n) => n !== activeContext)}
-        openSignal={pickerSignal}
       />
     </div>
   )
@@ -54,12 +51,12 @@ export function TopBar({
   contextTags = {},
   /** The context picker sits at the top of the sidebar instead of here. */
   contextInSidebar = false,
-  /** Bumped to open the context picker (⌘P); owned by the shell. */
-  pickerSignal = 0,
-  onOpenPicker,
+  /** The ⌘P quick switcher; the left strip's + opens it too. */
+  switcherOpen = false,
+  onSwitcherOpenChange,
   onSelectContextTab,
   onCloseContextTab,
-  /** Context tabs are for working in a cluster — hide on Home (Contexts). */
+  /** The context picker and shortcuts are for working in a cluster — off on Home (Contexts). */
   showContextTabs = true,
   running,
   starting = false,
@@ -94,7 +91,6 @@ export function TopBar({
 }) {
   const [windowMaximized, setWindowMaximized] = useState(false)
   const [isMac, setIsMac] = useState(false)
-  const [switcherOpen, setSwitcherOpen] = useState(false)
   const contextLocked = running || starting
   // The clicked context counts as current at once, while the cluster connects.
   const activeContext = connecting && connectingTarget?.kind === 'context' && connectingTarget.name
@@ -110,7 +106,7 @@ export function TopBar({
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
       if (e.key.toLowerCase() === 'p') {
         e.preventDefault()
-        setSwitcherOpen(true)
+        onSwitcherOpenChange?.(true)
         return
       }
       if (/^[1-9]$/.test(e.key)) {
@@ -122,7 +118,7 @@ export function TopBar({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [showContextTabs, pinned, activeContext, contextLocked, onSelectContextTab, onOpenPicker])
+  }, [showContextTabs, pinned, activeContext, contextLocked, onSelectContextTab, onSwitcherOpenChange])
 
   useEffect(() => {
     WindowIsMaximised().then(setWindowMaximized).catch(() => {})
@@ -177,7 +173,7 @@ export function TopBar({
               <ChevronRightIcon />
             </button>
           </HoverTip>
-          <HoverTip label="Contexts" detail="Pick a cluster. Hide context tabs and return to the start page.">
+          <HoverTip label="Contexts" detail="Pick a cluster. Return to the start page.">
             <button
               type="button"
               className="topbar-nav-btn"
@@ -211,33 +207,22 @@ export function TopBar({
                 onSetDefaultContext={onSetDefaultContext}
                 onToggleFavoriteContext={onToggleFavoriteContext}
                 onRenameContext={onRenameContext}
-                pickerSignal={pickerSignal}
               />
             )}
-            <PinnedContextBar
-              pinned={pinned}
-              active={activeContext}
-              locked={contextLocked}
-              contextAliases={contextAliases}
-              contextTags={contextTags}
-              onSelect={onSelectContextTab}
-              onUnpin={onToggleFavoriteContext}
-              onPin={onToggleFavoriteContext}
-              recentContexts={recentContexts}
-              onOpenSwitcher={() => setSwitcherOpen(true)}
-            />
-            <QuickContextSwitcher
-              open={switcherOpen}
-              onClose={() => setSwitcherOpen(false)}
-              contexts={cluster?.contexts || []}
-              favorites={pinned}
-              recent={recentContexts}
-              contextTags={contextTags}
-              contextAliases={contextAliases}
-              active={activeContext}
-              locked={contextLocked}
-              onSelect={onSelectContextTab}
-            />
+            {/* Mounted per opening, so every search starts empty. */}
+            {switcherOpen && (
+              <QuickContextSwitcher
+                onClose={() => onSwitcherOpenChange?.(false)}
+                contexts={cluster?.contexts || []}
+                favorites={pinned}
+                recent={recentContexts}
+                contextTags={contextTags}
+                contextAliases={contextAliases}
+                active={activeContext}
+                locked={contextLocked}
+                onSelect={onSelectContextTab}
+              />
+            )}
             <EventRecordingDot contextName={cluster?.selectedContext || cluster?.currentContext || ''} />
           </div>
         )}
