@@ -6,6 +6,8 @@ export const MAX_CONTEXT_LETTERS = 2
 
 const chars = (s) => Array.from(String(s || '').normalize('NFC'))
 const upper = (s) => s.toLocaleUpperCase()
+/** Upper case first, then the limit: one letter can become two (ß → SS). */
+const iconLetters = (s) => chars(upper(s)).slice(0, MAX_CONTEXT_LETTERS).join('')
 
 /** Words of a context's name, without the account and region that cloud CLIs put first. */
 function nameWords(label) {
@@ -19,13 +21,13 @@ function nameWords(label) {
 export function contextInitials(label) {
   const words = nameWords(label)
   if (!words.length) return '?'
-  if (words.length === 1) return upper(chars(words[0]).slice(0, 2).join(''))
-  return upper(chars(words[0])[0] + chars(words.at(-1))[0])
+  if (words.length === 1) return iconLetters(words[0])
+  return iconLetters(chars(words[0])[0] + chars(words.at(-1))[0])
 }
 
 /** Clean one icon's letters: no spaces, at most two, upper case. */
 export function normalizeLetters(raw) {
-  return upper(chars(String(raw || '').replace(/\s+/g, '')).slice(0, MAX_CONTEXT_LETTERS).join(''))
+  return iconLetters(String(raw || '').replace(/\s+/g, ''))
 }
 
 /** { [context]: letters } — letters the user chose for a context's icon. */
@@ -69,9 +71,9 @@ export function hotbarLetters(names, { aliases = {}, custom = {} } = {}) {
     let letters = first
     if (taken.has(letters)) {
       const words = nameWords(label)
-      const lead = chars(words[0])[0] || '?'
+      const lead = chars(upper(words[0] || '?'))[0]
       const rest = [...chars(words.at(-1)), ...chars(words.join('')).slice(1), ...'23456789']
-      letters = rest.map((ch) => upper(lead + ch)).find((l) => !taken.has(l)) || first
+      letters = rest.map((ch) => iconLetters(lead + ch)).find((l) => !taken.has(l)) || first
     }
     out[name] = letters
     taken.add(letters)

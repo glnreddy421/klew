@@ -21,6 +21,11 @@ describe('contextInitials', () => {
     expect(contextInitials('arn:aws:eks:us-east-1:123456789012:cluster/prod-eu')).toBe('PE')
     expect(contextInitials('gke_my-project_us-east1_payments')).toBe('PA')
   })
+
+  it('stays at two letters when upper case adds one', () => {
+    expect(contextInitials('ßa')).toBe('SS')
+    expect(contextInitials('ß-a')).toBe('SS')
+  })
 })
 
 describe('hotbarLetters', () => {
@@ -36,12 +41,21 @@ describe('hotbarLetters', () => {
     expect(out.a).not.toBe('DB')
     expect(out.a[0]).toBe('D')
   })
+
+  it('keeps alternate letters different and at most two', () => {
+    const letters = Object.values(hotbarLetters(['ßa', 'ßb', 'ß-c']))
+    expect(new Set(letters).size).toBe(3)
+    for (const l of letters) expect(l).toHaveLength(2)
+  })
 })
 
 describe('context letters', () => {
   it('keeps at most two characters and drops blanks', () => {
     expect(normalizeContextLetters({ a: ' p r o d ', b: '  ', c: 7 })).toEqual({ a: 'PR', c: '7' })
     expect(normalizeContextLetters(null)).toEqual({})
+    const once = normalizeContextLetters({ a: 'ßa' })
+    expect(once).toEqual({ a: 'SS' })
+    expect(normalizeContextLetters(once)).toEqual(once)
   })
 
   it('clears back to automatic', () => {

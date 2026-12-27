@@ -77,6 +77,8 @@ export function ContextHotbar({
     const drag = dragRef.current
     dragRef.current = null
     setDragOrder(null)
+    // No click follows a cancelled drag, so don't swallow the next one.
+    if (!commit) draggedRef.current = false
     if (commit && drag?.moving) onReorder?.(drag.order)
   }
 
