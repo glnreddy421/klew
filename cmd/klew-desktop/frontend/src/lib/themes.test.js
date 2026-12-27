@@ -4,6 +4,8 @@ import {
   BRAND_DARK_BG,
   BRAND_DARK_FG,
   BRAND_LIGHT,
+  BRAND_ORANGE_DARK,
+  BRAND_ORANGE_LIGHT,
   DEFAULT_THEME,
   getTheme,
   normalizeThemePref,
@@ -32,6 +34,12 @@ describe('themes', () => {
     expect(onAccentForColor(BRAND_LIGHT)).toBe('#0a0a0a')
     expect(onAccentForColor(BRAND_DARK_FG)).toBe('#0a0a0a')
     expect(onAccentForColor(BRAND_ACCENT)).toBe('#ffffff')
+  })
+
+  it('keeps the orange brand color apart from the neutral accent', () => {
+    expect(getTheme('light').vars['--brand']).toBe(BRAND_ORANGE_LIGHT)
+    expect(getTheme('dark').vars['--brand']).toBe(BRAND_ORANGE_DARK)
+    for (const t of THEMES) expect(t.vars['--accent']).not.toBe(t.vars['--brand'])
   })
 
   it('migrates older palette ids to light or dark', () => {

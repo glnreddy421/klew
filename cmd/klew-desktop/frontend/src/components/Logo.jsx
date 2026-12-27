@@ -2,12 +2,10 @@ import klewMark from '../assets/klew-mark.png'
 
 export function LogoMark({ className = '' }) {
   return (
-    <img
-      src={klewMark}
-      alt=""
+    <span
       aria-hidden="true"
       className={`brand-mark ${className}`.trim()}
-      draggable={false}
+      style={{ '--mark': `url("${klewMark}")` }}
     />
   )
 }

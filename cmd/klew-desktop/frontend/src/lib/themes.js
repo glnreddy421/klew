@@ -40,6 +40,10 @@ export const BRAND_DARK_BG = '#181b21'
 /** Primary text / accent on dark workspace. */
 export const BRAND_DARK_FG = '#ededed'
 
+/** Brand orange, as on klew.dev. Close to --warn, so never for status or data. */
+export const BRAND_ORANGE_LIGHT = '#d4781a'
+export const BRAND_ORANGE_DARK = '#e8943a'
+
 /** The two palettes. Everything else in the app derives from these tokens. */
 export const THEMES = [
   {
@@ -62,6 +66,8 @@ export const THEMES = [
       '--accent': BRAND_SLATE,
       '--accent-hover': '#2a2e36',
       '--accent-dim': 'rgba(24, 27, 33, 0.10)',
+      '--brand': BRAND_ORANGE_LIGHT,
+      '--brand-hover': '#e08a2e',
       '--surface-hover': 'rgba(24, 27, 33, 0.05)',
       '--surface-hover-strong': 'rgba(24, 27, 33, 0.09)',
     },
@@ -86,6 +92,8 @@ export const THEMES = [
       '--accent': BRAND_DARK_FG,
       '--accent-hover': '#ffffff',
       '--accent-dim': 'rgba(237, 237, 237, 0.12)',
+      '--brand': BRAND_ORANGE_DARK,
+      '--brand-hover': '#f2a654',
       '--surface-hover': 'rgba(255, 255, 255, 0.05)',
       '--surface-hover-strong': 'rgba(255, 255, 255, 0.09)',
     },
