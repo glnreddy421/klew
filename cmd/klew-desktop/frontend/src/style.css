@@ -24698,6 +24698,29 @@ html.mac-inset-titlebar .app-root > .cluster-connection-banner:first-child {
   width: 100%;
 }
 
+/* Cluster picker: rounder button, menu and row highlight. */
+.topbar-scope .shell-scope-btn-context,
+.explorer-context-picker .shell-scope-btn-context {
+  border-radius: 12px;
+}
+
+.shell-popover.context-picker-popover {
+  border-radius: 16px;
+}
+
+.shell-popover.context-picker-popover .shell-popover-list li:not(.shell-popover-section) {
+  border-radius: 11px;
+}
+
+/* The whole row carries the hover tint, so the button inside must not add its own. */
+.shell-popover.context-picker-popover .shell-popover-list li .shell-popover-item:hover {
+  background: transparent;
+}
+
+.shell-popover.context-picker-popover .shell-popover-list li.shell-popover-section:hover {
+  background: transparent;
+}
+
 /* ---- Pinned contexts: a strip of icons on the far left ---- */
 .context-hotbar {
   --context-hotbar-w: 52px;
@@ -24729,7 +24752,7 @@ html.mac-inset-titlebar .app-root > .cluster-connection-banner:first-child {
 .context-hotbar-list > li {
   display: flex;
   justify-content: center;
-  padding: 5px 0;
+  padding: 8px 0;
 }
 
 .context-hotbar-item {
@@ -24807,7 +24830,7 @@ html.mac-inset-titlebar .app-root > .cluster-connection-banner:first-child {
   flex: 0 0 auto;
   width: 34px;
   height: 34px;
-  margin-top: 5px;
+  margin-top: 8px;
   padding: 0;
   border: 1px dashed var(--border-light, var(--border));
   border-radius: 9px;

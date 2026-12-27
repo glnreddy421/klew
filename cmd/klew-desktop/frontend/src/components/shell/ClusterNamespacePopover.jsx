@@ -375,7 +375,7 @@ export function ContextPopover({
         open={open}
         anchorRef={anchorRef}
         panelRef={panelRef}
-        className="shell-scope-popover"
+        className="shell-scope-popover context-picker-popover"
         role="listbox"
         ariaLabel="Context"
       >
