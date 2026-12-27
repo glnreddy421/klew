@@ -579,10 +579,10 @@ export function SettingsView({
 
             <SettingsGroup
               title="Contexts"
-              description="Star favorites on Home or in the context picker (many allowed). The home icon sets an optional launch default — it does not lock which cluster you connect to."
+              description="Pin contexts on Home or in the context picker to keep them in the left strip. The home icon sets an optional launch default — it does not lock which cluster you connect to."
             >
               <InfoRow
-                label="Favorites"
+                label="Pinned"
                 value={prefs.favoriteContexts?.length ? prefs.favoriteContexts.join(', ') : 'None'}
               />
               <SettingRow label="Launch default" hint={prefs.defaultContext || 'None'}>

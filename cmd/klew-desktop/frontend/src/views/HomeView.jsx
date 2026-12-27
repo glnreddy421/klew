@@ -1,7 +1,7 @@
 import { AppVersion } from '../components/AppVersion.jsx'
 import { useMemo, useRef, useState } from 'react'
 import { ClusterHomeList } from '../components/ClusterHomeList.jsx'
-import { BrailleWordmark } from '../components/BrailleWordmark.jsx'
+import { BrandWordmark, LogoMark } from '../components/Logo.jsx'
 import { KlewCliButton } from '../components/shell/KlewCliButton.jsx'
 import { WHATS_NEW_VERSION, WhatsNewBanner } from '../components/WhatsNewBanner.jsx'
 import {
@@ -131,7 +131,10 @@ export function HomeView({
       </nav>
       <header className="klew-start-hero">
         <h1 id="klew-home-clusters-title" className="sr-only">Contexts</h1>
-        <BrailleWordmark text="KLEW" scale={1} pitch={5.5} cellGap={2.6} radius={1.9} className="klew-start-mark" />
+        <div className="klew-start-mark">
+          <LogoMark />
+          <BrandWordmark />
+        </div>
         <label className="klew-start-search">
           <svg className="klew-start-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="6.5" />

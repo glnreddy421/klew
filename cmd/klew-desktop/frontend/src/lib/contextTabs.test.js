@@ -105,14 +105,6 @@ describe('context tabs', () => {
     expect(contextTabsFor([], '')).toEqual([])
   })
 
-  it('lands on the neighbouring tab after closing the current one', async () => {
-    const { contextAfterClose } = await import('./contextTabs.js')
-    expect(contextAfterClose(['a', 'b', 'c'], 'b')).toBe('c')
-    expect(contextAfterClose(['a', 'b', 'c'], 'c')).toBe('b')
-    expect(contextAfterClose(['a'], 'a', ['a', 'x'])).toBe('x')
-    expect(contextAfterClose(['a'], 'a', [])).toBe('')
-  })
-
   it('scores search matches on name or display name', async () => {
     const { contextQueryScore } = await import('./contextTabs.js')
     expect(contextQueryScore('', 'kind-klew-a')).toBe(3)

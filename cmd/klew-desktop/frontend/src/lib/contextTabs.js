@@ -107,22 +107,10 @@ export function groupContextsForSwitcher(contexts, { favorites = [], recent = []
   ].filter((s) => s.items.length)
 }
 
-/** Tabs in the top bar: pinned contexts in pin order, plus the current one if it is not pinned. */
+/** Contexts in the left strip: pinned ones in pin order, plus the current one if it is not pinned. */
 export function contextTabsFor(pinned = [], active = '') {
   const tabs = normalizeContextTabs(pinned)
   return active && !tabs.includes(active) ? [...tabs, active] : tabs
-}
-
-/**
- * Where to go when the tab for `closing` is closed while it is current: the
- * tab that slides into its place (else the one before), like a browser; with
- * no other tab, the most recent other context; '' when there is nowhere to go.
- */
-export function contextAfterClose(tabs = [], closing = '', recent = []) {
-  const i = tabs.indexOf(closing)
-  const others = tabs.filter((n) => n !== closing)
-  if (i >= 0 && others.length) return others[Math.min(i, others.length - 1)]
-  return normalizeContextTabs(recent).find((n) => n !== closing) || ''
 }
 
 /**

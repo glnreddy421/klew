@@ -4,6 +4,12 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 
 ## [Unreleased]
 
+### Desktop
+
+- **New KLEW lettering** — Home shows the Klew mark with the one-line KLEW logo used on klew.dev, in place of the dotted lettering.
+- **Pinned contexts on the left** — pinned contexts sit in a narrow strip of icons on the far left instead of tabs in the top bar, and stay there when the sidebar is hidden. Icons show two letters of the display name, coloured by the prod / stage / dev tag, with a status dot on the current context. Click to switch, drag to reorder, and right-click to rename, change the letters or unpin. ⌘1–9 and ⌘P work as before.
+- **Pin instead of star** — pinning a context now uses a pin icon and says “Pin” everywhere, in place of the star and “Favorite”. Existing favorites stay pinned.
+
 ## [2.3.0] — 2026-12-22
 
 ### Desktop

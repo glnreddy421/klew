@@ -323,59 +323,22 @@ body {
   color: var(--text);
 }
 
-/* Vertical KL / EW stack beside the mark */
+/* One-line KLEW lettering (Logo.jsx), as on klew.dev. */
 .brand-wordmark {
-  display: inline-flex;
-  align-items: center;
+  display: block;
   flex-shrink: 0;
+  width: auto;
+  height: 14px;
+  fill: var(--text);
   user-select: none;
 }
 
-.brand-wordmark::before {
-  content: '';
-  align-self: stretch;
-  width: 2px;
-  margin-right: 7px;
-  border-radius: 2px;
-  background: linear-gradient(
-    180deg,
-    var(--investigation-accent, var(--accent)) 0%,
-    color-mix(in srgb, var(--investigation-accent, var(--accent)) 35%, transparent) 55%,
-    transparent 100%
-  );
-  box-shadow: 0 0 10px color-mix(in srgb, var(--investigation-accent, var(--accent)) 22%, transparent);
+.brand-wordmark-signal {
+  fill: #e8943a;
 }
 
-.brand-wordmark-stack {
-  display: grid;
-  grid-template-columns: 1fr;
-  align-content: center;
-  gap: 2px;
-  line-height: 1;
-  min-height: 22px;
-  font-family: var(--mono);
-}
-
-.brand-wordmark-kl,
-.brand-wordmark-ew {
-  display: block;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  text-align: left;
-  padding: 0;
-  margin: 0;
-}
-
-.brand-wordmark-kl {
-  color: var(--investigation-accent, var(--accent));
-  text-shadow: 0 0 18px color-mix(in srgb, var(--investigation-accent, var(--accent)) 28%, transparent);
-}
-
-.brand-wordmark-ew {
-  color: color-mix(in srgb, var(--text) 88%, var(--text-secondary));
+:root[data-theme-mode='light'] .brand-wordmark-signal {
+  fill: #d4781a;
 }
 
 .topbar-scope {
@@ -1774,21 +1737,21 @@ body {
   transition: color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
-.context-action-star.is-outline,
+.context-action-pin.is-outline,
 .context-action-home.is-outline {
   opacity: 0.78;
 }
 
-.cluster-home-pin:hover:not(:disabled) .context-action-star.is-outline,
+.cluster-home-pin:hover:not(:disabled) .context-action-pin.is-outline,
 .cluster-home-default-btn:hover:not(:disabled) .context-action-home.is-outline,
-.shell-popover-pin-btn:hover .context-action-star.is-outline,
+.shell-popover-pin-btn:hover .context-action-pin.is-outline,
 .shell-popover-default-btn:hover .context-action-home.is-outline {
   opacity: 1;
 }
 
-.cluster-home-pin.is-favorite .context-action-star,
+.cluster-home-pin.is-favorite .context-action-pin,
 .cluster-home-default-btn.is-default .context-action-home,
-.shell-popover-pin-btn.is-favorite .context-action-star,
+.shell-popover-pin-btn.is-favorite .context-action-pin,
 .shell-popover-default-btn.is-default .context-action-home {
   opacity: 1;
 }
@@ -1800,7 +1763,7 @@ body {
   transform: scale(1.08);
 }
 
-.context-action-star.is-filled {
+.context-action-pin.is-filled {
   filter: drop-shadow(0 0 0.35px color-mix(in srgb, currentColor 40%, transparent));
 }
 
@@ -18693,33 +18656,6 @@ body,
   border-radius: var(--radius-control);
 }
 
-/* Braille-style dot wordmark (Home hero). An accent sweep runs across the
-   dot columns, echoing the orbit's scan. */
-.braille-wordmark {
-  display: block;
-  margin: 0 auto;
-  overflow: visible;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--investigation-accent, var(--accent)) 28%, transparent));
-}
-
-.braille-wordmark-dot {
-  fill: var(--text);
-  animation: braille-wordmark-sweep 5.2s ease-in-out infinite;
-  animation-delay: calc(var(--col, 0) * 22ms);
-}
-
-@keyframes braille-wordmark-sweep {
-  0%, 100% { fill: var(--text); }
-  3% { fill: var(--investigation-accent, var(--accent)); }
-  9% { fill: var(--text); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .braille-wordmark-dot {
-    animation: none;
-  }
-}
-
 /* Local event recording indicator (top bar, beside the cluster cloud). */
 .event-recording-dot {
   display: inline-block;
@@ -23137,9 +23073,19 @@ a {
 }
 
 .klew-start-mark {
-  margin-bottom: 32px;
-  color: var(--text);
-  opacity: 0.9;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.klew-start-mark .brand-mark {
+  width: 64px;
+  height: 64px;
+}
+
+.klew-start-mark .brand-wordmark {
+  height: 27px;
 }
 
 .klew-start-search {
@@ -23754,8 +23700,6 @@ a {
   height: 22px;
 }
 
-/* ── Context tabs (Chrome-style) in the top bar ── */
-
 /* ---- Debug: kubectl debug command generator and Debug containers panel ---- */
 .debug-dialog {
   width: min(640px, 100%);
@@ -24246,7 +24190,7 @@ html.mac-inset-titlebar .app-root > .cluster-connection-banner:first-child {
 }
 
 
-/* ---- Context picker pill + pinned contexts hotbar (top bar). ---- */
+/* ---- Context picker pill (top bar). ---- */
 .topbar-compact .topbar-left {
   display: flex;
   align-items: center;
@@ -24347,7 +24291,7 @@ html.mac-inset-titlebar .app-root > .cluster-connection-banner:first-child {
 
 
 
-.shell-popover-star-btn.is-pinned {
+.shell-popover-pin-toggle.is-pinned {
   color: var(--warn);
 }
 
@@ -24754,184 +24698,210 @@ html.mac-inset-titlebar .app-root > .cluster-connection-banner:first-child {
   width: 100%;
 }
 
-/* ---- Context tabs in the top bar ----
-   Tabs share the strip like Chrome's: up to 200px each, squeezing down to
-   --context-tab-min, then the strip scrolls. Padding and gaps scale with each
-   tab's own width (container units), so a narrow tab gives its room to the name. */
-.context-tabs {
-  --context-tab-max: 200px;
-  --context-tab-min: 112px;
+/* ---- Pinned contexts: a strip of icons on the far left ---- */
+.context-hotbar {
+  --context-hotbar-w: 52px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 auto;
-  height: 100%;
+  flex: 0 0 var(--context-hotbar-w);
+  min-height: 0;
+  padding: 6px 0 8px;
+  border-right: 1px solid var(--pane-border);
+  background: var(--app-canvas);
 }
 
-.context-tabs-strip {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
+.context-hotbar-list {
   flex: 0 1 auto;
-  height: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
   scrollbar-width: none;
 }
 
-.context-tabs-strip::-webkit-scrollbar {
+.context-hotbar-list::-webkit-scrollbar {
   display: none;
 }
 
-.context-tab {
-  container-type: inline-size;
+.context-hotbar-list > li {
+  display: flex;
+  justify-content: center;
+  padding: 5px 0;
+}
+
+.context-hotbar-item {
+  --tone: var(--text-muted);
   position: relative;
-  /* An explicit width: a size container has no natural width to start from. */
-  flex: 0 1 auto;
-  width: var(--context-tab-max);
-  min-width: var(--context-tab-min);
-  display: flex;
-  align-items: center;
-  height: 24px;
-  border-radius: 7px;
-  color: var(--text-muted);
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-/* Thin divider between inactive tabs, like browser tabs. */
-.context-tab + .context-tab::before {
-  content: '';
-  position: absolute;
-  left: -2px;
-  top: 6px;
-  bottom: 6px;
-  width: 1px;
-  background: var(--border);
-}
-
-.context-tab:hover::before,
-.context-tab.is-active::before,
-.context-tab:hover + .context-tab::before,
-.context-tab.is-active + .context-tab::before {
-  background: transparent;
-}
-
-.context-tab:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.context-tab.is-active {
-  background: color-mix(in srgb, var(--text) 14%, transparent);
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
-}
-
-.context-tab-tip {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-}
-
-.context-tab-main {
-  display: flex;
-  align-items: center;
-  gap: clamp(4px, 3.5cqi, 7px);
-  min-width: 0;
-  flex: 1 1 auto;
-  height: 100%;
-  padding: 0 clamp(2px, 2cqi, 4px) 0 clamp(6px, 5cqi, 10px);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   border: none;
-  background: none;
-  color: inherit;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tone) 22%, var(--surface));
+  color: var(--text);
   font: inherit;
-  cursor: pointer;
-}
-
-.context-tab.is-active .context-tab-main {
-  cursor: default;
-}
-
-.context-tab-main:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.context-tab-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-}
-
-.context-tab.is-active .context-tab-label {
+  font-size: 12.5px;
   font-weight: 600;
-}
-
-.context-tab.is-temporary .context-tab-label {
-  font-style: italic;
-}
-
-.context-env-dot.tone-none {
-  background: var(--text-muted);
-  opacity: 0.5;
-}
-
-/* ✕ and ☆ always show, so a tab is easy to close or keep. */
-.context-tab-action {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  margin-right: clamp(2px, 2.5cqi, 4px);
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: none;
-  color: var(--text-muted);
+  letter-spacing: 0.02em;
   cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: background 0.12s ease;
 }
 
-.context-tab-action + .context-tab-action {
-  margin-left: -2px;
+.context-hotbar-item.tone-prod { --tone: var(--crit); }
+.context-hotbar-item.tone-stage { --tone: var(--warn); }
+.context-hotbar-item.tone-dev { --tone: var(--ok); }
+
+.context-hotbar-item:hover {
+  background: color-mix(in srgb, var(--tone) 36%, var(--surface));
 }
 
-.context-tab-action:hover:not(:disabled) {
-  background: var(--surface-hover-strong, var(--surface-hover));
-  color: var(--text);
+.context-hotbar-item.is-temporary {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-light, var(--border));
 }
 
-.context-tab-action:disabled {
-  opacity: 0.35;
+.context-hotbar-item.is-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
   cursor: default;
 }
 
-.context-tab-action.is-pin:hover {
-  color: var(--warn);
+.context-hotbar-item:focus-visible:not(.is-active),
+.context-hotbar-add:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
 }
 
-.context-tabs-add {
+.context-hotbar-item[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.context-hotbar-item.is-dragging {
+  opacity: 0.65;
+  cursor: grabbing;
+}
+
+.context-hotbar-item .topbar-status-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  box-sizing: content-box;
+  border: 2px solid var(--app-canvas);
+}
+
+.context-hotbar-item .topbar-status-dot.tone-muted {
+  opacity: 1;
+}
+
+.context-hotbar-add {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
+  margin-top: 5px;
   padding: 0;
-  border: none;
-  border-radius: 7px;
+  border: 1px dashed var(--border-light, var(--border));
+  border-radius: 9px;
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
 }
 
-.context-tabs-add:hover {
+.context-hotbar-add:hover {
   background: var(--surface-hover);
   color: var(--text);
+}
+
+.context-hotbar-menu {
+  position: fixed;
+  z-index: 1900;
+  width: 220px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+  font-size: 13px;
+}
+
+.context-hotbar-menu-title {
+  padding: 6px 10px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-hotbar-menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-hotbar-menu button:hover:not(:disabled),
+.context-hotbar-menu button:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+
+.context-hotbar-menu button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.context-hotbar-menu form {
+  padding: 6px;
+}
+
+.context-hotbar-menu label {
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.context-hotbar-menu input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--app-canvas);
+  color: var(--text);
+  font: inherit;
+}
+
+.context-hotbar-menu p {
+  margin: 6px 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.context-hotbar-menu .context-hotbar-menu-save {
+  background: var(--surface-hover);
+  text-align: center;
+}
+
+.context-env-dot.tone-none {
+  background: var(--text-muted);
+  opacity: 0.5;
 }
 
 /* ---- ⌘P quick context switcher ---- */

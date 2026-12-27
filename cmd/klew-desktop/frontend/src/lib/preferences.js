@@ -17,6 +17,7 @@ import {
   normalizeRecordedContexts,
 } from './clusterContexts.js'
 import { normalizeContextTabs } from './contextTabs.js'
+import { normalizeContextLetters } from './contextHotbar.js'
 
 export const PREFS_STORAGE_KEY = 'klew.desktop.preferences'
 
@@ -90,6 +91,8 @@ export function defaultPreferences() {
     contextTags: {}, // { [contextName]: string[] } — user labels on Home
     // Short display names for long kube context ids ({ [realName]: alias }).
     contextAliases: {},
+    // Letters the user chose for contexts in the left strip.
+    contextLetters: {},
     // Learned per-context cluster facts for Home tiles (version, cluster label).
     contextDetails: {},
 
@@ -104,7 +107,7 @@ export function defaultPreferences() {
     welcomeSeenVersion: '',
     // Home contexts: 'tiles' (start page) or 'list' (table).
     homeLayout: 'tiles',
-    // Open context tabs in the top bar, in order.
+    // Contexts opened, in order (they keep recording events).
     contextTabs: [],
     // Context names, most recently used first (orders the switcher's recent chips).
     recentContexts: [],
@@ -306,6 +309,7 @@ export function normalizePreferences(p) {
     ),
     contextTags: normalizeContextTags(src.contextTags ?? d.contextTags),
     contextAliases: normalizeContextAliases(src.contextAliases ?? d.contextAliases),
+    contextLetters: normalizeContextLetters(src.contextLetters ?? d.contextLetters),
     contextDetails: normalizeContextDetails(src.contextDetails ?? d.contextDetails),
 
     terminalShell: String(src.terminalShell ?? d.terminalShell ?? '').trim(),

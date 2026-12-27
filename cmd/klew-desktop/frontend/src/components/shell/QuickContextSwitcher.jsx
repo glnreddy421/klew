@@ -3,15 +3,14 @@ import { createPortal } from 'react-dom'
 import { displayContextName } from '../../lib/clusterContexts.js'
 import { contextEnvTag, contextQueryScore, groupContextsForSwitcher } from '../../lib/contextTabs.js'
 import { EnvBadge } from './ClusterNamespacePopover.jsx'
-import { FavoriteStarIcon } from './ContextActionIcons.jsx'
+import { PinIcon } from './ContextActionIcons.jsx'
 
 /**
  * ⌘P quick switcher: a search box over every context, pinned first, then
  * recent, then the rest. Type a few letters, Enter switches. Scales to any
- * number of contexts, where the tabs hold only the few that are pinned.
+ * number of contexts, where the left strip holds only the few that are pinned.
  */
 export function QuickContextSwitcher({
-  open,
   onClose,
   contexts = [],
   favorites = [],
@@ -25,13 +24,6 @@ export function QuickContextSwitcher({
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
   const listRef = useRef(null)
-
-  useEffect(() => {
-    if (open) {
-      setQuery('')
-      setCursor(0)
-    }
-  }, [open])
 
   const sections = useMemo(() => {
     const grouped = groupContextsForSwitcher(contexts, { favorites, recent, tags: contextTags })
@@ -57,8 +49,6 @@ export function QuickContextSwitcher({
   useEffect(() => {
     listRef.current?.querySelector('.quick-switcher-item.is-cursor')?.scrollIntoView({ block: 'nearest' })
   }, [cursor])
-
-  if (!open) return null
 
   function choose(name) {
     if (!name) return
@@ -133,7 +123,7 @@ export function QuickContextSwitcher({
                     {isActive && <span className="quick-switcher-current">current</span>}
                     {pinIndex >= 0 && (
                       <span className="quick-switcher-pin" title="Pinned as a tab">
-                        <FavoriteStarIcon size={11} filled />
+                        <PinIcon size={11} filled />
                         {pinIndex < 9 && <kbd>⌘{pinIndex + 1}</kbd>}
                       </span>
                     )}
