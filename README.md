@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/assets/klew-logo.png" alt="Klew" width="150">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/klew-logo-dark.png">
+    <img src="docs/assets/klew-logo-light.png" alt="Klew" width="240">
+  </picture>
 </p>
 
 <h1 align="center">Your cluster, explained.</h1>
