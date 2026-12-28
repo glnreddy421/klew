@@ -259,12 +259,25 @@ func (a *App) SyncCluster() kube.ClusterState {
 	a.mu.Unlock()
 
 	st := kube.PreserveClusterPickerOnSyncError(prev, a.refreshCluster(ctx, ns))
-	a.mu.Lock()
-	a.cluster = st
-	a.mu.Unlock()
+	if cur, moved := a.finishSync(st, ctx, ns); moved {
+		return cur
+	}
 	a.invalidateClusterStatusCache()
 	a.emitCluster()
 	return st
+}
+
+// finishSync stores a refreshed state, unless another context or namespace was
+// selected while it loaded: storing it would then switch back. It returns the
+// state in effect and whether the selection had moved.
+func (a *App) finishSync(st kube.ClusterState, contextName, namespace string) (kube.ClusterState, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cluster.SelectedContext != contextName || a.cluster.SelectedNamespace != namespace {
+		return a.cluster, true
+	}
+	a.cluster = st
+	return st, false
 }
 
 // SelectContext switches the active kube context and reloads namespaces.

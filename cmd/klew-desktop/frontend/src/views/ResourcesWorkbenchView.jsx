@@ -11,6 +11,7 @@ import {
   isInspectableKey,
   pickDefaultFocus,
   canonicalInspectKey,
+  rowKeysMatch,
 } from '../lib/matches'
 import { useFocusChainCatalog } from '../hooks/useFocusChainCatalog.js'
 import { buildWorkloadTrace, isWorkloadTraceKind } from '../lib/workloadTrace.js'
@@ -62,6 +63,8 @@ export function ResourcesWorkbenchRoot({
   onOpenProxySettings,
   reconnectBusy = false,
   clusterMonitoringEnabled = true,
+  openRequest = null,
+  onOpenRequestDone,
   children,
 }) {
   const value = useResourcesWorkbenchState({
@@ -91,6 +94,8 @@ export function ResourcesWorkbenchRoot({
     onOpenProxySettings,
     reconnectBusy,
     clusterMonitoringEnabled,
+    openRequest,
+    onOpenRequestDone,
   })
   return (
     <ResourcesWorkbenchContext.Provider value={value}>
@@ -304,6 +309,8 @@ function useResourcesWorkbenchState({
   onOpenProxySettings,
   reconnectBusy = false,
   clusterMonitoringEnabled = true,
+  openRequest = null,
+  onOpenRequestDone,
 }) {
   const allMatches = getMatchedObjects(view)
   const allRows = useMemo(() => deriveMatchRows(view, allMatches), [view, allMatches])
@@ -461,7 +468,34 @@ function useResourcesWorkbenchState({
     onInspectKeyChange?.(canonicalInspectKey(key, resolveInspectNs()) || key)
   }
 
-  const handleNavKindChange = useCallback(({ entities }) => {
+  // An object opened from another screen: show its type first, then select it
+  // once that type's list arrives (below).
+  const openRequestRef = useRef(openRequest)
+  openRequestRef.current = openRequest
+  const tree = browseCtx?.tree
+  const selectKind = browseCtx?.nav?.selectKind
+  const openKind = openRequest?.kind
+  const openGroup = useMemo(() => {
+    for (const cat of (openKind && tree?.categories) || []) {
+      const group = cat.kinds?.find((k) => k.kind === openKind)
+      if (group) return { categoryId: cat.id, resourceId: group.resourceId || null }
+    }
+    return null
+  }, [openKind, tree])
+  const openCategoryId = openGroup?.categoryId
+  const openResourceId = openGroup?.resourceId
+  useEffect(() => {
+    if (openKind && openCategoryId) selectKind?.(openCategoryId, openKind, openResourceId)
+  }, [openKind, openCategoryId, openResourceId, selectKind])
+
+  // Leaving that type drops a request whose list never arrived.
+  const openKindShownRef = useRef(false)
+  useEffect(() => { openKindShownRef.current = false }, [openRequest])
+
+  const handleNavKindChange = useCallback(({ kind, entities }) => {
+    const request = openRequestRef.current
+    if (request && kind === request.kind) openKindShownRef.current = true
+    else if (request && openKindShownRef.current) onOpenRequestDone?.()
     const keys = (entities || []).map((e) => e.key).filter(Boolean)
     setCatalogEntityKeys((prev) => {
       if (prev !== null && prev.length === keys.length && prev.every((k, i) => k === keys[i])) {
@@ -473,10 +507,15 @@ function useResourcesWorkbenchState({
       onInspectKeyChange?.(null)
       return
     }
+    if (request && kind === request.kind && entities[0].kind === request.kind) {
+      onInspectKeyChange?.(keys.find((k) => rowKeysMatch(k, request.key)) || request.key)
+      onOpenRequestDone?.()
+      return
+    }
     const prev = inspectKeyRef.current
     if (prev && keys.includes(prev)) return
     onInspectKeyChange?.(keys[0])
-  }, [onInspectKeyChange])
+  }, [onInspectKeyChange, onOpenRequestDone])
 
   return {
     allMatches,

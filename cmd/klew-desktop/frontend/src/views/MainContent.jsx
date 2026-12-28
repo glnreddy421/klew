@@ -10,6 +10,7 @@ import { GraphView } from './GraphView'
 import { NodesView } from './NodesView'
 import { FailuresView } from './FailuresView'
 import { EvidenceView } from './EvidenceView'
+import { ReachView } from './ReachView.jsx'
 import { WorkspaceChrome } from '../components/WorkspaceChrome'
 import { CollectingMatchesSplash } from '../components/incident/CollectingMatchesSplash'
 import { HomeView } from './HomeView.jsx'
@@ -19,7 +20,7 @@ import { loadLayoutMode } from '../lib/incidentLayout'
 import { normalizeBrowseScope } from '../lib/browseScope.js'
 import { hasClusterContexts } from '../lib/clusterIdentity.js'
 import { defaultRelations } from '../components/shell/explorers/ExplorerPanels.jsx'
-import { RESOURCES_SURFACE_TABS } from '../lib/constants'
+import { REACH_TAB, RESOURCES_SURFACE_TABS } from '../lib/constants'
 
 export function MainContent({
   tab,
@@ -77,6 +78,10 @@ export function MainContent({
   graphRelations,
   onGraphRelationsChange,
   investigateChrome = null,
+  reach = null,
+  onOpenObject,
+  openRequest = null,
+  onOpenRequestDone,
   renderShell,
 }) {
   const matchCount = getMatchedObjects(view).length
@@ -163,6 +168,8 @@ export function MainContent({
     reconnectBusy,
     monitoringPaused,
     clusterMonitoringEnabled: !monitoringPaused,
+    openRequest,
+    onOpenRequestDone,
   } : null
 
   if (showWelcome) {
@@ -209,7 +216,7 @@ export function MainContent({
 
   const workspaceInner = (
     <>
-      {RESOURCES_SURFACE_TABS.has(tab) && investigateChrome}
+      {(RESOURCES_SURFACE_TABS.has(tab) || tab === REACH_TAB) && investigateChrome}
       <WorkspaceChrome
         tab={tab}
         cluster={cluster}
@@ -224,6 +231,9 @@ export function MainContent({
       <div className="content-body content-body-workbench">
         {tab === 'resources' && (
           <ResourcesWorkbenchView shellMode />
+        )}
+        {tab === REACH_TAB && reach && (
+          <ReachView reach={reach} namespaces={cluster?.namespaces || []} onOpenObject={onOpenObject} />
         )}
         {tab === 'incident' && (
           <OverviewView

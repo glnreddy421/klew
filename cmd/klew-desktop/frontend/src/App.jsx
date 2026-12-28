@@ -24,6 +24,7 @@ import { useClusterConnection } from './hooks/useClusterConnection'
 import { useResourceCatalog } from './hooks/useResourceCatalog'
 import {
   allBrowseScope,
+  browseScopeIncludes,
   browseScopeLabel,
   discoverOptionsFromScope,
   investigationLockScope,
@@ -77,7 +78,7 @@ import { HeaderSlotProvider } from './context/HeaderSlotContext.jsx'
 import { defaultRelations } from './components/shell/explorers/ExplorerPanels.jsx'
 import { ConsoleDock } from './components/ConsoleDock'
 import { TerminalShellModal } from './components/TerminalShellModal'
-import { InvestigateBar, InvestigationTabs, MODE_INVESTIGATE, MODE_WATCH } from './components/shell/InvestigateBar.jsx'
+import { InvestigateBar, InvestigationTabs, MODE_INVESTIGATE, MODE_REACH, MODE_WATCH } from './components/shell/InvestigateBar.jsx'
 import { MainContent } from './views/MainContent'
 import { ClusterConnectionBanner } from './components/shell/ClusterConnectionBanner'
 import { UpdateAvailableBanner } from './components/shell/UpdateAvailableBanner'
@@ -97,7 +98,9 @@ import {
   queryForTargets,
   reconcileTargets,
 } from './lib/investigateTarget.js'
-import { RESOURCES_SURFACE_TABS } from './lib/constants'
+import { REACH_TAB, RESOURCES_SURFACE_TABS } from './lib/constants'
+import { ReachProvider } from './context/ReachContext.jsx'
+import { useReach } from './hooks/useReach.js'
 
 export default function App() {
   const [view, setView] = useState(emptyView())
@@ -880,7 +883,40 @@ export default function App() {
     }
   }
 
+  const reach = useReach({
+    active: tab === REACH_TAB,
+    context: cluster.selectedContext || cluster.currentContext || '',
+    kubeconfig: cluster.kubeconfigPath || '',
+    defaultNamespace: normalizedBrowseScope.mode === 'single' && normalizedBrowseScope.namespace
+      ? normalizedBrowseScope.namespace
+      : (cluster.selectedNamespace || ''),
+  })
+  const startReach = reach.start
+  const openReach = useCallback((ends) => {
+    startReach(ends)
+    navigateTo(REACH_TAB)
+  }, [startReach, navigateTo])
+
+  // Opens an object named on another screen in the Resources inspector:
+  // Resources switches to its type, selects it and clears the request.
+  const [openRequest, setOpenRequest] = useState(null)
+  const [revealInspector, setRevealInspector] = useState(0)
+  const onOpenRequestDone = useCallback(() => {
+    setOpenRequest(null)
+    setRevealInspector((n) => n + 1)
+  }, [])
+  const openObject = useCallback(({ kind, name, namespace }) => {
+    setInvestigateMode(MODE_WATCH)
+    if (!browseScopeIncludes(browseScope, namespace)) setBrowseScope(singleBrowseScope(namespace))
+    setOpenRequest({ kind, key: buildInspectKey(kind, name, namespace) })
+    navigateTo('resources')
+  }, [navigateTo, browseScope])
+
   const onInvestigateModeChange = useCallback((mode) => {
+    if (mode === MODE_REACH) {
+      navigateTo(REACH_TAB)
+      return
+    }
     setInvestigateMode(mode)
     if (mode === MODE_WATCH) {
       navigateTo('resources')
@@ -1322,6 +1358,7 @@ export default function App() {
         showExplorer={running || starting || RESOURCES_SURFACE_TABS.has(tab)}
         investigationActive={running || starting}
         investigationStarting={starting}
+        revealInspector={revealInspector}
         showInspector={payload.showInspector}
         inspector={payload.inspector}
         view={view}
@@ -1365,7 +1402,7 @@ export default function App() {
   const investigateChrome = (
     <div className="investigate-chrome">
       <InvestigateBar
-        mode={investigateMode}
+        mode={tab === REACH_TAB ? MODE_REACH : investigateMode}
         onModeChange={onInvestigateModeChange}
         cluster={cluster}
         scope={normalizedInvestigationScope}
@@ -1386,7 +1423,7 @@ export default function App() {
         onRun={onRunFromBar}
         onStop={onStop}
       />
-      {investigating && (running || starting) && (
+      {investigating && tab !== REACH_TAB && (running || starting) && (
         <InvestigationTabs
           tab={tab}
           onSelect={(id) => navigateTo(id)}
@@ -1456,6 +1493,7 @@ export default function App() {
       }}>
       <TerminalLaunchProvider launch={launchTerminalCommand}>
       <InvestigableProvider value={investigable}>
+      <ReachProvider value={openReach}>
       <LogStreamProvider value={logStreamActions}>
       <div className={`app-root ${maximized ? 'stream-maximized' : ''}`}>
       <ClusterConnectionBanner
@@ -1490,6 +1528,10 @@ export default function App() {
         savedBrowseScopeLabel={savedBrowseScopeLabel}
         investigationNs={investigationNs || (investigating ? invNamespace : '')}
         investigateChrome={investigateChrome}
+        reach={reach}
+        onOpenObject={openObject}
+        openRequest={openRequest}
+        onOpenRequestDone={onOpenRequestDone}
         resourcesBrowseLens={resourcesBrowseLens}
         onResourcesBrowseLensChange={onResourcesBrowseLensChange}
         investigationSession={{
@@ -1589,6 +1631,7 @@ export default function App() {
       </div>
       </div>
       </LogStreamProvider>
+      </ReachProvider>
       </InvestigableProvider>
       </TerminalLaunchProvider>
 

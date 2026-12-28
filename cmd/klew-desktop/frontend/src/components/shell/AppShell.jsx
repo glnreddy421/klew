@@ -33,7 +33,7 @@ const INSPECTOR_BOTTOM_MIN = 200
 const SHUTTER_DRAG_THRESHOLD = 5
 /** Extra room required before an auto-collapsed explorer comes back (avoids flicker while dragging). */
 const EXPLORER_RESTORE_HYSTERESIS = 48
-const TABS_WITHOUT_EXPLORER = new Set(['settings', 'incident', 'nodes'])
+const TABS_WITHOUT_EXPLORER = new Set(['settings', 'incident', 'nodes', 'reach'])
 
 /** Window width in pane px (the panes are zoomed by the text size). */
 function useViewportWidth() {
@@ -71,6 +71,8 @@ export function AppShell({
   onGraphRelationsChange,
   investigationActive = false,
   investigationStarting = false,
+  /** Changes each time another screen opens an object, to show the inspector. */
+  revealInspector = 0,
 }) {
   // Page changes and context switches fade the workspace in, without remounting it.
   const workspaceRef = useRef(null)
@@ -209,6 +211,13 @@ export function AppShell({
     if (!showInspector || !layoutRef.current.inspectorCollapsed) return
     openInspectorExpanded()
   }, [openInspectorExpanded, showInspector])
+
+  const revealedRef = useRef(revealInspector)
+  useEffect(() => {
+    if (!showInspector || revealedRef.current === revealInspector) return
+    revealedRef.current = revealInspector
+    expandInspector()
+  }, [expandInspector, revealInspector, showInspector])
 
   const explorerCollapsedRef = useRef(explorerCollapsed)
   explorerCollapsedRef.current = explorerCollapsed

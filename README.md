@@ -141,7 +141,7 @@ shasum -a 256 -c --ignore-missing Klew-x.y.z-SHA256SUMS.txt                     
 
 ## Desktop app
 
-Everything happens on **Resources**, which has two modes.
+Everything happens on **Resources**, which has three modes.
 
 **Watch** — browse the cluster.
 
@@ -156,6 +156,12 @@ Everything happens on **Resources**, which has two modes.
 3. Click **Investigate**. The results open as tabs on the same screen (**Overview, Patterns, Failures, Evidence, Graph**) and update as signals arrive.
 
 You can also select any resource in the table and click **Investigate** in the inspector to investigate exactly that object. On a pod, **Debug** in the inspector builds a `kubectl debug` command for you to run ([docs/debug.md](docs/debug.md)). Switch back to **Watch** to keep browsing; the investigation keeps running until you click **Stop**.
+
+**Reach** — check whether one workload can connect to another.
+
+1. Switch to **Reach** and pick a workload or pod, then a Service, workload or pod in any namespace. Or right-click a row in Resources.
+2. Klew answers yes, no, partly or unclear, and lists each step: the Service and its endpoints, DNS, and the NetworkPolicies on both sides.
+3. Click an object, such as the NetworkPolicy that blocks it, to open it in the inspector.
 
 > **The namespace is the boundary.** Klew investigates workloads inside the selected namespace.
 
@@ -238,6 +244,24 @@ EVIDENCE
 
 Suggested actions are text. Klew never runs them.
 
+### Can A reach B?
+
+```bash
+klew reach -n shop checkout payments               # a workload to a Service
+klew reach -n shop checkout payments.billing:8080  # in another namespace
+```
+
+Follows the Service, its ready endpoints, DNS and the NetworkPolicies on both sides, and names what blocks the connection. It reads the cluster's objects and sends no traffic.
+
+### Before a Kubernetes upgrade
+
+```bash
+klew upgrade-check            # against the next minor version
+klew upgrade-check -to 1.39
+```
+
+Lists removed API versions still in use, nodes too old for the new control plane, and PodDisruptionBudgets that hold up node drains.
+
 ### In scripts and CI
 
 | Exit status | Meaning |
@@ -300,6 +324,8 @@ Then ask things like:
 | `klew_get_resource` | One object: summary, labels, owners, conditions, container state. Secrets show key names and sizes only |
 | `klew_pod_logs` | Recent log lines of one container, redacted. Not offered with `-no-log-samples` |
 | `klew_list_extensions` | Your own collectors and rules that loaded, and any that were skipped and why |
+| `klew_check_reachability` | Whether one workload can connect to another, and the Service, endpoint or NetworkPolicy that blocks it |
+| `klew_check_upgrade` | What breaks on a newer Kubernetes version: removed APIs, old nodes, budgets that hold up drains |
 | `klew_list_contexts` | Contexts in your kubeconfig |
 
 Every tool is annotated `readOnlyHint: true` and `destructiveHint: false`, and none runs `kubectl` or a shell.
@@ -403,7 +429,9 @@ internal/kube          cluster access and the resource catalog
 internal/logpatterns   log and event template mining
 internal/changes       workload revision history and field-level diffs
 internal/history       local record of Kubernetes Events
-internal/cli           klew investigate: report and printer
+internal/cli           klew investigate, reach and upgrade-check
+internal/reach         whether one workload can connect to another
+internal/upgrade       what breaks on a newer Kubernetes version
 internal/mcpserver     MCP tools and result shaping
 internal/redact        masking of credentials and personal data
 tools/k8s-log-engine   log parsing and keyword extraction tool (separate Go module)

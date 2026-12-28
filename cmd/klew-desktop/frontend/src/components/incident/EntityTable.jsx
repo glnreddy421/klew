@@ -39,6 +39,10 @@ import { LoadingBar, ResourcePaneLoading } from '../LoadingSpinner.jsx'
 import { ClusterFetchActions } from '../ClusterFetchPanel.jsx'
 import { ResourceAccessPanel } from './ResourceAccessPanel.jsx'
 import { rowKeysMatch } from '../../lib/matches.js'
+import { canReachFrom, canReachTo } from '../../lib/reach.js'
+import { rowInvestigateState } from '../../lib/investigable.js'
+import { useInvestigable } from '../../context/InvestigableContext.jsx'
+import { useOpenReach } from '../../context/ReachContext.jsx'
 
 /** Fixed width for the log-stream checkbox column (not in column picker / persisted widths). */
 const STREAM_PICK_COLUMN_PX = 40
@@ -139,10 +143,12 @@ function SelectAllCheckbox({ total, picked, onChange }) {
 }
 
 /** Right-click menu on a column header: hide it or fit its width. */
-function ColumnHeaderMenu({ menu, onHide, onFit, onClose }) {
+/** Menu at the pointer; closes on Escape, a click elsewhere, scroll or resize. */
+function PointerMenu({ at, label, items, onClose }) {
   const ref = useRef(null)
   useEffect(() => {
-    if (!menu) return undefined
+    if (!at) return undefined
+    ref.current?.querySelector('button:not(:disabled)')?.focus()
     function onDoc(e) {
       if (!ref.current?.contains(e.target)) onClose()
     }
@@ -161,43 +167,56 @@ function ColumnHeaderMenu({ menu, onHide, onFit, onClose }) {
       window.removeEventListener('resize', onClose)
       document.removeEventListener('scroll', onClose, true)
     }
-  }, [menu, onClose])
+  }, [at, onClose])
 
-  if (!menu) return null
-  const { col, x, y, canHide } = menu
-  const left = Math.max(8, Math.min(x, window.innerWidth - 188))
-  const top = Math.max(8, Math.min(y, window.innerHeight - 90))
+  if (!at) return null
+  const left = Math.max(8, Math.min(at.x, window.innerWidth - 220))
+  const top = Math.max(8, Math.min(at.y, window.innerHeight - 30 - 32 * items.length))
   return createPortal(
-    <div
-      ref={ref}
-      className="entity-table-header-menu"
-      role="menu"
-      aria-label={`${col.label} column`}
-      style={{ left, top }}
-    >
-      <button
-        type="button"
-        role="menuitem"
-        className="entity-table-header-menu-item"
-        disabled={!canHide}
-        title={canHide ? undefined : (col.required ? 'This column is always shown' : 'At least one column stays visible')}
-        onClick={() => { onHide(col.id); onClose() }}
-      >
-        Hide “{col.label}”
-      </button>
-      {onFit && (
+    <div ref={ref} className="entity-table-header-menu" role="menu" aria-label={label} style={{ left, top }}>
+      {items.map((item) => (
         <button
+          key={item.label}
           type="button"
           role="menuitem"
           className="entity-table-header-menu-item"
-          onClick={() => { onFit(col.id); onClose() }}
+          disabled={item.disabled}
+          title={item.title}
+          onClick={() => { onClose(); item.onSelect() }}
         >
-          Fit width to content
+          {item.label}
         </button>
-      )}
+      ))}
     </div>,
     document.body,
   )
+}
+
+function ColumnHeaderMenu({ menu, onHide, onFit, onClose }) {
+  const items = []
+  if (menu) {
+    const { col, canHide } = menu
+    items.push({
+      label: `Hide “${col.label}”`,
+      disabled: !canHide,
+      title: canHide ? undefined : (col.required ? 'This column is always shown' : 'At least one column stays visible'),
+      onSelect: () => onHide(col.id),
+    })
+    if (onFit) items.push({ label: 'Fit width to content', onSelect: () => onFit(col.id) })
+  }
+  return <PointerMenu at={menu} label={`${menu?.col.label} column`} items={items} onClose={onClose} />
+}
+
+/** What a table row offers on right-click. */
+function rowMenuItems(row, { openReach, investigable, kindGroup }) {
+  const items = []
+  if (!row?.namespace) return items
+  if (investigable?.investigate && rowInvestigateState(investigable.index, row, kindGroup, { loaded: investigable.loaded }).ok) {
+    items.push({ label: 'Investigate', onSelect: () => investigable.investigate(row) })
+  }
+  if (openReach && canReachFrom(row.kind)) items.push({ label: 'Can this reach…', onSelect: () => openReach({ from: row }) })
+  if (openReach && canReachTo(row.kind)) items.push({ label: 'Can something reach this…', onSelect: () => openReach({ to: row }) })
+  return items
 }
 
 function SortableColumnHeader({ col, sort, onSort, width, resize, onContextMenu }) {
@@ -436,6 +455,7 @@ function TableRow({
   columns,
   onSelect,
   onInspect,
+  onMenu,
   browseScope,
   onBrowseScopeChange,
 }) {
@@ -447,6 +467,7 @@ function TableRow({
         picked ? 'picked' : '',
       ].filter(Boolean).join(' ')}
       onClick={(e) => onSelect?.(row.key, e)}
+      onContextMenu={(e) => onMenu?.(row, e)}
       tabIndex={0}
       role="row"
       aria-selected={selected}
@@ -822,6 +843,17 @@ export function EntityTable({
     setVisibleIds(visibleIds.filter((id) => id !== colId))
   }, [visibleIds, setVisibleIds])
 
+  const openReach = useOpenReach()
+  const investigable = useInvestigable()
+  const [rowMenu, setRowMenu] = useState(null)
+  const closeRowMenu = useCallback(() => setRowMenu(null), [])
+  const openRowMenu = useCallback((row, e) => {
+    const items = rowMenuItems(row, { openReach, investigable, kindGroup })
+    if (!items.length) return
+    e.preventDefault()
+    setRowMenu({ x: e.clientX, y: e.clientY, label: `${row.kind} ${row.name}`, items })
+  }, [openReach, investigable, kindGroup])
+
   useEffect(() => {
     setSort({ columnId: 'name', direction: 'asc' })
   }, [resolvedKind])
@@ -999,6 +1031,7 @@ export function EntityTable({
         onFit={columnResize?.onFit}
         onClose={closeHeaderMenu}
       />
+      <PointerMenu at={rowMenu} label={rowMenu?.label} items={rowMenu?.items || []} onClose={closeRowMenu} />
 
       <div className="entity-table-body">
         {accessBlocked ? (
@@ -1111,6 +1144,7 @@ export function EntityTable({
                     onToggleStreamPick={toggleStreamPick}
                     onSelect={handleRowClick}
                     onInspect={onSelect}
+                    onMenu={openRowMenu}
                     browseScope={browseScope}
                     onBrowseScopeChange={onBrowseScopeChange}
                   />

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  allBrowseScope,
   browseDraftToScope,
+  browseScopeIncludes,
   browseScopeToDraft,
   browseScopesEqual,
   multiBrowseScope,
@@ -31,5 +33,13 @@ describe('browse scope draft (namespace picker)', () => {
       multiBrowseScope(['a', 'b']),
       multiBrowseScope(['b', 'a']),
     )).toBe(true)
+  })
+})
+
+describe('browseScopeIncludes', () => {
+  it('knows which namespaces a scope lists', () => {
+    expect(browseScopeIncludes(allBrowseScope(), 'shop')).toBe(true)
+    expect(browseScopeIncludes(multiBrowseScope(['shop', 'pay']), 'pay')).toBe(true)
+    expect(browseScopeIncludes(singleBrowseScope('shop'), 'pay')).toBe(false)
   })
 })
