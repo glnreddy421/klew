@@ -18,10 +18,7 @@ permissions: {}
 
 jobs:
   macos:
-    # Intel runner: Apple Silicon (macos-latest) runners were often unavailable
-    # and the job was cancelled before it started. Both architectures are built
-    # here either way.
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     timeout-minutes: 90
     permissions:
       contents: write # create the release and upload assets
