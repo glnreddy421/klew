@@ -1,0 +1,83 @@
+package engine
+
+import (
+	"testing"
+
+	"github.com/glnreddy421/klew/v2/internal/model"
+)
+
+func startingPod(name, node string) model.PodSummary {
+	return model.PodSummary{Name: name, Namespace: "ns", Node: node, Phase: "Pending",
+		Containers: []model.ContainerStatus{{Name: "app", State: "waiting", Reason: "ContainerCreating"}}}
+}
+
+func TestSandboxCauses(t *testing.T) {
+	const wrap = `Failed to create pod sandbox: rpc error: code = Unknown desc = `
+	const net = wrap + `failed to setup network for sandbox "0a1b2c": `
+	for msg, want := range map[string]string{
+		net + `plugin type="aws-cni" name="aws-cni" failed (add): add cmd: failed to assign an IP address to container`:                                      "NoPodIPs",
+		net + `plugin type="bridge" failed (add): failed to allocate for range 0: no IP addresses available in range set: 10.244.1.1-10.244.1.254`:           "NoPodIPs",
+		net + `plugin type="flannel" failed (add): loadFlannelSubnetEnv failed: open /run/flannel/subnet.env: no such file or directory`:                     "NetworkPluginNotReady",
+		net + `plugin type="cilium-cni" failed (add): unable to connect to Cilium agent: dial unix /var/run/cilium/cilium.sock: connect: connection refused`: "NetworkPluginNotReady",
+		net + `plugin type="calico" failed (add): error getting ClusterInformation: connection is unauthorized: Unauthorized`:                                "NetworkPluginUnauthorized",
+		net + `plugin type="weave-net" failed (add): something new`:                                                                                          "NetworkSetupFailed",
+		wrap + `failed to get sandbox image "registry.k8s.io/pause:3.10": failed to pull image`:                                                              "SandboxImagePull",
+		wrap + `no runtime for "gvisor" is configured`:                                                                                                       "RuntimeClassNotConfigured",
+		wrap + `failed to create containerd task: disk quota exceeded`:                                                                                       "SandboxFailed",
+	} {
+		b := model.EvidenceBundle{Namespace: "ns", Pods: []model.PodSummary{startingPod("web-1", "node-3")},
+			Events: []model.EventRecord{podEvent("web-1", "FailedCreatePodSandBox", msg)}}
+		got := findingsOf(b, "pod-sandbox")
+		if len(got) != 1 || got[0].State != want || got[0].Severity != model.SeverityCritical {
+			t.Errorf("%s\n got %+v, want %s", msg, got, want)
+			continue
+		}
+		if hasFact(got[0], "rpc error") || hasFact(got[0], "0a1b2c") {
+			t.Errorf("wrapping kept: %q", got[0].Facts)
+		}
+	}
+}
+
+func TestSandboxSpread(t *testing.T) {
+	const msg = `Failed to create pod sandbox: cni plugin not initialized`
+	ok := model.PodSummary{Name: "ok", Namespace: "ns", Node: "node-1", Phase: "Running", Ready: true}
+	b := model.EvidenceBundle{Namespace: "ns",
+		Pods:   []model.PodSummary{ok, startingPod("web-1", "node-3")},
+		Events: []model.EventRecord{podEvent("web-1", "FailedCreatePodSandBox", msg), podEvent("web-2", "FailedCreatePodSandBox", msg)}}
+	if got := sandboxFindings(b); len(got) != 1 || !hasFact(got[0], "only node node-3 shows this") {
+		t.Errorf("one node: %+v", got)
+	}
+	b.Pods = append(b.Pods, startingPod("web-2", "node-4"))
+	if got := sandboxFindings(b); len(got) != 2 || !hasFact(got[0], "on 2 nodes (node-3, node-4)") {
+		t.Errorf("two nodes: %+v", got)
+	}
+}
+
+func TestSandboxIgnoresPodsThatStarted(t *testing.T) {
+	p := startingPod("web-1", "node-3")
+	p.Containers[0].State, p.Containers[0].Reason = "running", ""
+	q := startingPod("web-2", "node-3")
+	q.DeleteBy = "2026-01-01T00:00:00Z"
+	b := model.EvidenceBundle{Namespace: "ns", Pods: []model.PodSummary{p, q}, Events: []model.EventRecord{
+		podEvent("web-1", "FailedCreatePodSandBox", "cni"), podEvent("web-2", "FailedCreatePodSandBox", "cni")}}
+	if got := sandboxFindings(b); len(got) != 0 {
+		t.Errorf("findings = %+v", got)
+	}
+}
+
+func TestSandboxCauseLeadsOverItsRawEvent(t *testing.T) {
+	problems := []model.Problem{
+		{Object: "Deployment/web", Severity: model.SeverityCritical, State: "ImagePullBackOff", Rules: []string{"pods"}},
+		{Object: "Pod/api", Severity: model.SeverityCritical, State: "NoPodIPs", Facts: []string{"why"}, Rules: []string{podSandboxRule}},
+	}
+	corr := Correlation{LeadingSignal: "FailedCreatePodSandBox"}
+	leadWithWorstProblem(&corr, problems)
+	if corr.LeadingSignal != "NoPodIPs" || corr.HypothesisLabel != "NoPodIPs on Pod/api" {
+		t.Errorf("corr = %+v", corr)
+	}
+	other := Correlation{LeadingSignal: "OOMKilled"}
+	leadWithWorstProblem(&other, problems)
+	if other.LeadingSignal != "OOMKilled" {
+		t.Errorf("replaced a specific signal: %+v", other)
+	}
+}

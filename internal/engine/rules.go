@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -415,6 +416,17 @@ func leadWithWorstProblem(corr *Correlation, problems []model.Problem) {
 	if strings.HasSuffix(corr.LeadingSignal, " logs") {
 		for _, p := range problems {
 			if p.State == "RolloutDroppedRequests" {
+				corr.LeadingSignal = p.State
+				corr.HypothesisLabel = fmt.Sprintf("%s on %s", p.State, p.Object)
+				corr.Reasons = append([]string(nil), p.Facts[:min(2, len(p.Facts))]...)
+				return
+			}
+		}
+	}
+	// The raw event only says the sandbox failed; the problem says why.
+	if corr.LeadingSignal == "FailedCreatePodSandBox" || corr.LeadingSignal == "ContainerCreating" {
+		for _, p := range problems {
+			if slices.Contains(p.Rules, podSandboxRule) {
 				corr.LeadingSignal = p.State
 				corr.HypothesisLabel = fmt.Sprintf("%s on %s", p.State, p.Object)
 				corr.Reasons = append([]string(nil), p.Facts[:min(2, len(p.Facts))]...)

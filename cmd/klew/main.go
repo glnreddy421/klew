@@ -1,5 +1,6 @@
 // Command klew is Klew's command line. "klew investigate" prints an
-// investigation for a person; "klew mcp" serves the same read-only engine to
+// investigation for a person, "klew reach" and "klew upgrade-check" answer one
+// question each, and "klew mcp" serves the same read-only engine to
 // AI assistants over the Model Context Protocol (stdio). The desktop app runs
 // the same server as "Klew mcp".
 package main
@@ -28,6 +29,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "investigate":
 		return cli.Investigate(args[1:], stdout, stderr)
+	case "reach":
+		return cli.Reach(args[1:], stdout, stderr)
+	case "upgrade-check":
+		return cli.UpgradeCheck(args[1:], stdout, stderr)
 	case "mcp":
 		return mcpcli.Main(mcpcli.CLIProg, args[1:], stdout, stderr)
 	case "version", "-version", "--version":
@@ -50,9 +55,11 @@ Usage:
   klew <command> [options]
 
 Commands:
-  investigate  investigate a namespace or workload and print the findings
-  mcp          serve Klew's read-only MCP server to an AI client
-  version      print version and exit
+  investigate    investigate a namespace or workload and print the findings
+  reach          check whether one workload can connect to another
+  upgrade-check  list what would break on a newer Kubernetes version
+  mcp            serve Klew's read-only MCP server to an AI client
+  version        print version and exit
 
 Run klew <command> -h for a command's options. Nothing klew runs changes the
 cluster: it only lists, gets and watches.

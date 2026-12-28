@@ -108,7 +108,7 @@ func TestToolsAreReadOnly(t *testing.T) {
 		"klew_list_contexts": true, "klew_investigate": true, "klew_investigation_details": true,
 		"klew_event_history": true, "klew_workload_changes": true,
 		"klew_list_resources": true, "klew_get_resource": true, "klew_pod_logs": true,
-		"klew_list_extensions": true,
+		"klew_list_extensions": true, "klew_check_reachability": true, "klew_check_upgrade": true,
 	}
 	if len(res.Tools) != len(want) {
 		t.Fatalf("got %d tools, want %d", len(res.Tools), len(want))

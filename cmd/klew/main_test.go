@@ -14,7 +14,11 @@ func TestRunDispatches(t *testing.T) {
 		stderr string
 	}{
 		{nil, 2, "", "Commands:"},
-		{[]string{"-h"}, 0, "", "investigate  investigate"},
+		{[]string{"-h"}, 0, "", "investigate    investigate"},
+		{[]string{"reach", "-h"}, 0, "", "0 allowed"},
+		{[]string{"reach", "only-one"}, 2, "", "takes FROM and TO"},
+		{[]string{"upgrade-check", "-h"}, 0, "", "-to"},
+		{[]string{"upgrade-check", "x"}, 2, "", "takes no arguments"},
 		{[]string{"investigate", "-h"}, 0, "", "Exit status:"},
 		{[]string{"version"}, 0, "klew ", ""},
 		{[]string{"mcp", "-version"}, 0, "klew mcp ", ""},

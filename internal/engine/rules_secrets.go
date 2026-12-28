@@ -125,7 +125,8 @@ func secretProducerFacts(b model.EvidenceBundle, secret string) []string {
 					fact += " (" + strings.Trim(msg, ": ") + ")"
 				}
 			}
-			found = append(found, fact)
+			// A user collector may list the same Certificates as the built-in one.
+			found = appendUniqueString(found, fact)
 		}
 	}
 	if len(found) == 0 {
