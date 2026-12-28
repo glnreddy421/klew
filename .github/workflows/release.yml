@@ -147,7 +147,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           chmod +x ./.github/scripts/publish-github-release.sh
-          ./.github/scripts/publish-github-release.sh
+          # Set in the shell: a job's env cannot replace GITHUB_* variables, which
+          # name the branch, not the tag, when the workflow is started by hand.
+          GITHUB_REF_NAME="$VERSION" ./.github/scripts/publish-github-release.sh
 
       - name: Verify GitHub release assets
         # Checks via the API: downloading the files here would count as downloads.
@@ -172,6 +174,6 @@ jobs:
             "Klew-${VERSION}-SHA256SUMS.txt"
 
       - name: Update Homebrew tap
-        run: ./.github/scripts/update-homebrew-tap.sh
+        run: GITHUB_REF_NAME="$VERSION" ./.github/scripts/update-homebrew-tap.sh
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
