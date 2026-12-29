@@ -408,7 +408,10 @@ func restricts(names []string) string {
 	return "NetworkPolicies " + strings.Join(names, ", ") + " restrict"
 }
 
-const dnsNS = "kube-system"
+const (
+	dnsNS    = "kube-system"
+	dnsLabel = "k8s-app=kube-dns"
+)
 
 // openness ranks a path by both of its sides: 0 blocked, 1 undecided, 2 open.
 func openness(out, in policySide) int {
@@ -442,6 +445,26 @@ func dnsSides(src, dst Pod, policies, dnsPolicies []networkingv1.NetworkPolicy, 
 	return out, in
 }
 
+// dnsBackends keeps those of pods, labelled as the cluster's DNS, that its
+// Service sends lookups to. ok is false when that could not be told.
+func (k *checker) dnsBackends(pods []Pod) (out []Pod, ok bool) {
+	l, err := k.c.Clientset.CoreV1().Services(dnsNS).List(k.ctx, metav1.ListOptions{LabelSelector: dnsLabel})
+	if err != nil {
+		return pods, false
+	}
+	for _, p := range pods {
+		if slices.ContainsFunc(l.Items, func(s corev1.Service) bool {
+			return len(s.Spec.Selector) > 0 && labels.SelectorFromSet(s.Spec.Selector).Matches(labels.Set(p.Labels))
+		}) {
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return pods, false
+	}
+	return out, true
+}
+
 // dns checks that src may ask the cluster's DNS, without which the Service's
 // name does not resolve and the connection never starts: src's outgoing rules
 // and the DNS pods' incoming ones.
@@ -454,7 +477,7 @@ func (k *checker) dns(src Pod, policies []networkingv1.NetworkPolicy, srcNS Name
 	for _, np := range policies {
 		restricted = restricted || hasType(np, networkingv1.PolicyTypeEgress) && selects(&np.Spec.PodSelector, src.Labels)
 	}
-	pods, err := k.listPods(dnsNS, "k8s-app=kube-dns")
+	pods, err := k.listPods(dnsNS, dnsLabel)
 	if err != nil || len(pods) == 0 {
 		if restricted {
 			k.step("DNS", Unknown, "outgoing traffic is restricted, and the cluster's DNS pods could not be found to check that names still resolve")
@@ -463,6 +486,7 @@ func (k *checker) dns(src Pod, policies []networkingv1.NetworkPolicy, srcNS Name
 		}
 		return
 	}
+	pods, members := k.dnsBackends(pods)
 	dnsPolicies, err := k.networkPolicies(dnsNS)
 	if err != nil {
 		k.caveat("the NetworkPolicies of namespace %s could not be read, so rules that keep pods from the cluster's DNS are not ruled out", dnsNS)
@@ -485,6 +509,10 @@ func (k *checker) dns(src Pod, policies []networkingv1.NetworkPolicy, srcNS Name
 			best, out, in = open, o, i
 		}
 	}
+	if best == 2 && blocked > 0 && !members {
+		k.step("DNS", Unknown, fmt.Sprintf("rules keep pod %s from %d of the %d pods labelled as the cluster's DNS, and the DNS Service could not be read to tell which of them answer", src.Name, blocked, len(pods)))
+		return
+	}
 	if best > 0 && blocked > 0 {
 		k.caveat("rules keep pod %s from %d of the cluster's %d DNS pods, so some lookups may be slow or fail", src.Name, blocked, len(pods))
 	}
@@ -497,7 +525,7 @@ func (k *checker) dns(src Pod, policies []networkingv1.NetworkPolicy, srcNS Name
 		}
 		return out
 	}
-	const where = "the cluster's DNS (pods k8s-app=kube-dns in " + dnsNS + ", port 53)"
+	const where = "the cluster's DNS (pods " + dnsLabel + " in " + dnsNS + ", port 53)"
 	switch {
 	case out.allow == StatusBlock:
 		k.step("DNS", StatusBlock, fmt.Sprintf("outgoing rules do not let pod %s reach %s, so the Service's name does not resolve", src.Name, where), objs(out)...)
@@ -696,7 +724,8 @@ func asBackends(pods []Pod) []backend {
 
 // backends are the Service's pods according to its EndpointSlices; when those
 // cannot be read, the pods its selector matches. notPods counts endpoints of
-// a Service without a selector that are not pods, or could not be read.
+// a Service without a selector that serve the port but are not pods, or could
+// not be read.
 func (k *checker) backends(svc *corev1.Service, sp corev1.ServicePort, proto corev1.Protocol, selected []Pod) (out []backend, notPods int) {
 	l, err := k.c.Clientset.DiscoveryV1().EndpointSlices(svc.Namespace).List(k.ctx, metav1.ListOptions{
 		LabelSelector: discoveryv1.LabelServiceName + "=" + svc.Name,
@@ -715,10 +744,10 @@ func (k *checker) backends(svc *corev1.Service, sp corev1.ServicePort, proto cor
 		port := slicePort(s, sp.Name, proto)
 		unserved := manual && port == 0 && len(s.Ports) > 0
 		for _, ep := range s.Endpoints {
+			ready := ep.Conditions.Ready == nil || *ep.Conditions.Ready
+			usable := !unserved && (ready || svc.Spec.PublishNotReadyAddresses)
 			if ep.TargetRef == nil || ep.TargetRef.Kind != "Pod" {
-				if manual {
-					notPods++
-				}
+				notPods += count(manual && usable)
 				continue
 			}
 			// A pod can be in several slices, one per set of ports.
@@ -735,18 +764,25 @@ func (k *checker) backends(svc *corev1.Service, sp corev1.ServicePort, proto cor
 				}
 				obj, err := k.c.Clientset.CoreV1().Pods(svc.Namespace).Get(k.ctx, ep.TargetRef.Name, metav1.GetOptions{})
 				if err != nil {
-					notPods++
+					notPods += count(usable)
 					continue
 				}
 				p = toPod(*obj)
 			}
-			p.Ready = ep.Conditions.Ready == nil || *ep.Conditions.Ready
+			p.Ready = ready
 			index[p.Name] = len(out)
 			out = append(out, backend{Pod: p, port: port, unserved: unserved})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, notPods
+}
+
+func count(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // slicePort is the pod port s gives for the Service port called name, or 0.

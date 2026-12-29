@@ -155,8 +155,16 @@ func TestDNSPodsMayRefuse(t *testing.T) {
 	second.Labels = map[string]string{"k8s-app": "kube-dns", "track": "open"}
 	locked := policy("kube-system", "locked", "", in)
 	locked.Spec.PodSelector = metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{Key: "track", Operator: metav1.LabelSelectorOpDoesNotExist}}}
-	r = check(t, toPayments, append(objs, second, locked)...)
+	dnsSvc := service("kube-system", "kube-dns", 53, intstr.FromInt32(53))
+	dnsSvc.Labels = map[string]string{"k8s-app": "kube-dns"}
+	dnsSvc.Spec.Selector = dnsSvc.Labels
+	r = check(t, toPayments, append(objs, second, locked, dnsSvc)...)
 	want(t, r, Allowed, "1 of the cluster's 2 DNS pods")
+	// But not one the DNS Service does not use, or may not.
+	want(t, check(t, toPayments, append(objs, second, locked)...), Unclear, "which of them answer")
+	dns.Labels["track2"] = "actual"
+	dnsSvc.Spec.Selector = map[string]string{"track2": "actual"}
+	want(t, check(t, toPayments, append(objs, second, locked, dnsSvc)...), Blocked, "incoming rules of the cluster's DNS")
 
 	any53 := intstr.FromInt32(53)
 	udp := corev1.ProtocolUDP
@@ -224,6 +232,9 @@ func TestHandMadeEndpoints(t *testing.T) {
 	// What blocks the pod may not block the endpoint Klew cannot read.
 	in.Spec.Ingress = nil
 	want(t, check(t, toPayments, objs()...), Unclear, "no rule allows traffic", "1 of its endpoints are not pods")
+	// Unless that endpoint cannot answer either.
+	s.Endpoints[1].Conditions.Ready = new(false)
+	want(t, check(t, toPayments, objs()...), Blocked, "no rule allows traffic")
 	in.Spec.Ingress = []networkingv1.NetworkPolicyIngressRule{{Ports: np(8080)}}
 
 	other := "metrics"
