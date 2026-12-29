@@ -106,3 +106,15 @@ func TestSandboxIgnoresEventsOfAnEarlierPod(t *testing.T) {
 		t.Errorf("current event dropped: %+v", got)
 	}
 }
+
+// Signals of different causes need their own IDs: the overview shows one per ID.
+func TestSandboxSignalsAreDistinct(t *testing.T) {
+	got := sandboxSignals([]model.Finding{
+		{Rule: podSandboxRule, State: "NoPodIPs", Facts: []string{"a"}},
+		{Rule: podSandboxRule, State: "SandboxImagePull", Facts: []string{"b"}},
+		{Rule: podSandboxRule, State: "NoPodIPs", Facts: []string{"c"}},
+	})
+	if len(got) != 2 || got[0].ID == got[1].ID || got[0].Count != 2 {
+		t.Errorf("signals = %+v", got)
+	}
+}

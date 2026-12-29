@@ -96,6 +96,15 @@ func TestNoPodPassesBothSides(t *testing.T) {
 	want(t, r, Partial)
 }
 
+// Each side blocks one pod, and the only other one is undecided: no pod is
+// known to pass, so the answer is not "yes".
+func TestNoPodKnownToPass(t *testing.T) {
+	k := &checker{reachable: false}
+	k.step("Outgoing rules", StatusPartial, "1 of 3 pods are blocked")
+	k.step("Incoming rules", StatusPartial, "1 of 3 pods are blocked. 1 more cannot be decided")
+	want(t, k.finish(), Unclear, "1 of 3 pods are blocked")
+}
+
 // Rules block one pod, and something about every pod is undecided: that the
 // rest work is not known either.
 func TestPartlyBlockedAndUndecided(t *testing.T) {
@@ -140,6 +149,14 @@ func TestDNSPodsMayRefuse(t *testing.T) {
 	objs := append(shop(), ns("kube-system"), dns)
 	r := check(t, toPayments, append(objs, policy("kube-system", "locked", "", in))...)
 	want(t, r, Blocked, "incoming rules of the cluster's DNS", "do not let pod checkout-1 in")
+
+	// Another DNS pod that answers is enough.
+	second := pod("kube-system", "coredns-2", "10.1.0.10", true)
+	second.Labels = map[string]string{"k8s-app": "kube-dns", "track": "open"}
+	locked := policy("kube-system", "locked", "", in)
+	locked.Spec.PodSelector = metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{Key: "track", Operator: metav1.LabelSelectorOpDoesNotExist}}}
+	r = check(t, toPayments, append(objs, second, locked)...)
+	want(t, r, Allowed, "1 of the cluster's 2 DNS pods")
 
 	any53 := intstr.FromInt32(53)
 	udp := corev1.ProtocolUDP
@@ -204,6 +221,11 @@ func TestHandMadeEndpoints(t *testing.T) {
 	s.Endpoints = append(s.Endpoints, discoveryv1.Endpoint{Addresses: []string{"192.0.2.1"}})
 	want(t, check(t, toPayments, objs()...), Unclear, "1 of its endpoints are not pods")
 
+	// What blocks the pod may not block the endpoint Klew cannot read.
+	in.Spec.Ingress = nil
+	want(t, check(t, toPayments, objs()...), Unclear, "no rule allows traffic", "1 of its endpoints are not pods")
+	in.Spec.Ingress = []networkingv1.NetworkPolicyIngressRule{{Ports: np(8080)}}
+
 	other := "metrics"
 	s.Endpoints, s.Ports[0].Name = s.Endpoints[:1], &other
 	want(t, check(t, toPayments, objs()...), Blocked, "do not list port 80 for pod payments-1")
@@ -223,6 +245,10 @@ func TestCronJobUsesItsRunningPods(t *testing.T) {
 		t.Errorf("pods = %v", r.To.Pods)
 	}
 	want(t, check(t, req, append(shop(), cj)...), Blocked, "has no pods")
+	// A Job left by an earlier CronJob of the same name is not its own.
+	again := cj.DeepCopy()
+	again.UID = "new"
+	want(t, check(t, req, append(shop(), again, job, p)...), Blocked, "has no pods")
 }
 
 // Jobs stay in the picker when the CronJob standing for them cannot be listed.
@@ -237,6 +263,10 @@ func TestChoicesKeepJobsWithoutTheirCronJob(t *testing.T) {
 	cs := fake.NewClientset(owned, &batchv1.CronJob{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "report"}})
 	if got := kinds(cs); got != "CronJob/report " {
 		t.Errorf("choices = %q", got)
+	}
+	again := fake.NewClientset(owned, &batchv1.CronJob{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "report", UID: "new"}})
+	if got := kinds(again); got != "CronJob/report Job/report-1 " {
+		t.Errorf("with another CronJob of that name, choices = %q", got)
 	}
 	forbid(cs, "list", "cronjobs", "")
 	if got := kinds(cs); got != "Job/report-1 " {

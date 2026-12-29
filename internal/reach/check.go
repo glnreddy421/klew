@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,6 +57,9 @@ type checker struct {
 	res Result
 	// reachable: at least one destination pod passes both sides' policies.
 	reachable bool
+	// otherEndpoints: the Service has endpoints that are not pods Klew can
+	// read, so what blocks its pods may not block the Service.
+	otherEndpoints bool
 }
 
 func (k *checker) step(name string, s Status, detail string, objects ...string) {
@@ -154,6 +158,7 @@ func (k *checker) toService(src Pod, to target, port string, proto corev1.Protoc
 		k.step("Service", Unknown, "it has no selector, so its endpoints are managed by hand or by a controller; Klew cannot tell which pods they are", obj)
 		return k.finish(), nil
 	case notPods > 0:
+		k.otherEndpoints = true
 		k.step("Service", Unknown, fmt.Sprintf("it has no selector, and %d of its endpoints are not pods Klew can read, so they are not checked", notPods), obj)
 	case len(to.pods) == 0 && len(backends) == 0:
 		k.step("Service", StatusBlock, fmt.Sprintf("its selector %s matches no pods, so nothing answers", labelText(svc.Spec.Selector)), obj)
@@ -405,6 +410,38 @@ func restricts(names []string) string {
 
 const dnsNS = "kube-system"
 
+// openness ranks a path by both of its sides: 0 blocked, 1 undecided, 2 open.
+func openness(out, in policySide) int {
+	switch {
+	case out.allow == StatusBlock || in.allow == StatusBlock:
+		return 0
+	case out.allow == Unknown || in.allow == Unknown:
+		return 1
+	}
+	return 2
+}
+
+// dnsSides evaluates both sides of src asking the DNS pod dst, over UDP or
+// TCP, whichever gets further.
+func dnsSides(src, dst Pod, policies, dnsPolicies []networkingv1.NetworkPolicy, srcNS, dstNS Namespace) (out, in policySide) {
+	best := -1
+	for _, proto := range []corev1.Protocol{corev1.ProtocolUDP, corev1.ProtocolTCP} {
+		port, ok := namedPort(dst, map[corev1.Protocol]string{corev1.ProtocolUDP: "dns", corev1.ProtocolTCP: "dns-tcp"}[proto], proto)
+		if !ok {
+			port = 53
+		}
+		o := evalPolicies(policies, networkingv1.PolicyTypeEgress, src, dst, dst, dstNS, port, proto)
+		i := evalPolicies(dnsPolicies, networkingv1.PolicyTypeIngress, dst, src, dst, srcNS, port, proto)
+		if dst.HostNetwork {
+			i = policySide{allow: OK}
+		}
+		if open := openness(o, i); open > best {
+			best, out, in = open, o, i
+		}
+	}
+	return out, in
+}
+
 // dns checks that src may ask the cluster's DNS, without which the Service's
 // name does not resolve and the connection never starts: src's outgoing rules
 // and the DNS pods' incoming ones.
@@ -430,21 +467,26 @@ func (k *checker) dns(src Pod, policies []networkingv1.NetworkPolicy, srcNS Name
 	if err != nil {
 		k.caveat("the NetworkPolicies of namespace %s could not be read, so rules that keep pods from the cluster's DNS are not ruled out", dnsNS)
 	}
-	dst := pods[0]
+	ready := slices.DeleteFunc(slices.Clone(pods), func(p Pod) bool { return !p.Ready })
+	if len(ready) > 0 {
+		pods = ready
+	}
+	// One DNS pod that answers is enough: a lookup that is dropped is retried.
 	var out, in policySide
-	for _, proto := range []corev1.Protocol{corev1.ProtocolUDP, corev1.ProtocolTCP} {
-		port, ok := namedPort(dst, map[corev1.Protocol]string{corev1.ProtocolUDP: "dns", corev1.ProtocolTCP: "dns-tcp"}[proto], proto)
-		if !ok {
-			port = 53
+	best, blocked := -1, 0
+	dstNS := k.namespace(dnsNS)
+	for _, dst := range pods {
+		o, i := dnsSides(src, dst, policies, dnsPolicies, srcNS, dstNS)
+		open := openness(o, i)
+		if open == 0 {
+			blocked++
 		}
-		out = evalPolicies(policies, networkingv1.PolicyTypeEgress, src, dst, dst, k.namespace(dnsNS), port, proto)
-		in = evalPolicies(dnsPolicies, networkingv1.PolicyTypeIngress, dst, src, dst, srcNS, port, proto)
-		if dst.HostNetwork {
-			in = policySide{allow: OK}
+		if open > best {
+			best, out, in = open, o, i
 		}
-		if out.allow != StatusBlock && in.allow != StatusBlock {
-			break
-		}
+	}
+	if best > 0 && blocked > 0 {
+		k.caveat("rules keep pod %s from %d of the cluster's %d DNS pods, so some lookups may be slow or fail", src.Name, blocked, len(pods))
 	}
 	objs := func(sides ...policySide) []string {
 		var out []string
@@ -478,6 +520,9 @@ func (k *checker) finish() Result {
 	certain := k.reachable
 	for i := range r.Steps {
 		s := &r.Steps[i]
+		if s.Status == StatusBlock && k.otherEndpoints && s.Name != "DNS" {
+			s.Status, certain = StatusPartial, false
+		}
 		switch s.Status {
 		case StatusBlock:
 			if blocked == nil {
@@ -509,6 +554,9 @@ func (k *checker) finish() Result {
 		r.Verdict, r.Summary = Partial, what+" works only for some pods: "+partial.Detail
 	case unknown != nil:
 		r.Verdict, r.Summary = Unclear, what+" cannot be decided: "+unknown.Detail
+	case partial != nil:
+		// Some pods are blocked, and none of the rest is known to be reachable.
+		r.Verdict, r.Summary = Unclear, what+" cannot be decided: "+partial.Detail
 	default:
 		r.Verdict, r.Summary = Allowed, what+": nothing Klew checked blocks it"
 	}
@@ -794,7 +842,7 @@ func (k *checker) cronJobPods(o *batchv1.CronJob) ([]Pod, error) {
 	}
 	var out []Pod
 	for _, j := range l.Items {
-		if cronJobOf(j) != o.Name || j.Status.CompletionTime != nil || j.Spec.Selector == nil {
+		if uid, ok := cronJobOf(j); !ok || uid != o.UID || j.Status.CompletionTime != nil || j.Spec.Selector == nil {
 			continue
 		}
 		s, err := metav1.LabelSelectorAsSelector(j.Spec.Selector)

@@ -66,6 +66,19 @@ export function withInspectNamespace(row, view, fallbackNamespace = '') {
 }
 
 /**
+ * The investigation, as far as it says anything about objects of namespace:
+ * nothing when it covers another one. Its events and findings carry only kind
+ * and name, so they would be taken for those of a namesake.
+ */
+export function viewForNamespace(view, namespace) {
+  const investigated = investigationNamespace(view)
+  const scope = view?.state?.namespaceScope
+  const covered = !namespace || !investigated || namespace === investigated
+    || scope?.allNamespaces || scope?.namespaces?.includes(namespace)
+  return covered ? view : {}
+}
+
+/**
  * Row for key in rows. Investigation rows may carry no namespace; they are in
  * the investigated one, so they never stand for an object of another.
  */
@@ -82,7 +95,5 @@ export function findInspectRow(rows, key, view) {
 
 /** Row for an object that is in no list, from the snapshot or its key alone. */
 export function unlistedInspectRow(key, view) {
-  const want = parseInspectKey(key)?.namespace || ''
-  const elsewhere = want && want !== investigationNamespace(view)
-  return withInspectNamespace(inspectRowForKey(key, elsewhere ? {} : view, []), view)
+  return withInspectNamespace(inspectRowForKey(key, viewForNamespace(view, parseInspectKey(key)?.namespace), []), view)
 }

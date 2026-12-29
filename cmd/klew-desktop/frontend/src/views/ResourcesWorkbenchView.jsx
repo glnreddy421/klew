@@ -26,7 +26,7 @@ import {
   listChromeForMode,
   loadLayoutMode,
 } from '../lib/incidentLayout'
-import { findInspectRow, unlistedInspectRow } from '../lib/investigationContext'
+import { findInspectRow, unlistedInspectRow, viewForNamespace } from '../lib/investigationContext'
 
 const ResourcesWorkbenchContext = createContext(null)
 
@@ -393,7 +393,7 @@ function useResourcesWorkbenchState({
   })
 
   const snapshotInspect = useMemo(
-    () => (inspectRow ? buildComponentInspect(view, inspectRow) : null),
+    () => (inspectRow ? buildComponentInspect(viewForNamespace(view, inspectRow.namespace), inspectRow) : null),
     [view, inspectRow],
   )
 
@@ -441,7 +441,7 @@ function useResourcesWorkbenchState({
     return buildWorkloadTrace({
       focusRow: traceRow,
       catalogRows: traceCatalog.rows || [],
-      view,
+      view: viewForNamespace(view, traceRow.namespace),
     })
   }, [traceRow, traceCatalog.rows, view])
 

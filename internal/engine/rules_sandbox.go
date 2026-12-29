@@ -63,7 +63,7 @@ func sandboxSignals(findings []model.Finding) []model.Signal {
 		}
 		seen[f.State] = len(out)
 		out = append(out, model.Signal{
-			ID: "pod_sandbox", Label: f.State, Severity: f.Severity, Strength: "strong", Source: "EVENT",
+			ID: "pod_sandbox:" + f.State, Label: f.State, Severity: f.Severity, Strength: "strong", Source: "EVENT",
 			Count: 1, Score: 90, Confidence: 0.9, Evidence: "Pod/" + f.Object.Name + ": " + f.Facts[0], ObjectRef: f.Object,
 		})
 	}

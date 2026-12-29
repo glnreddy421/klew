@@ -10,6 +10,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/glnreddy421/klew/v2/internal/kube"
 )
@@ -63,7 +64,8 @@ const kindCronJob = "CronJob"
 func ListChoices(ctx context.Context, c *kube.Client, namespace string) Choices {
 	cs := c.Clientset
 	opts := metav1.ListOptions{}
-	startedBy := map[string]string{} // Job → its CronJob; written only by the Job lister
+	startedBy := map[string]types.UID{} // Job → its CronJob; written only by the Job lister
+	cronJobs := map[types.UID]bool{}    // written only by the CronJob lister
 	listers := []struct {
 		kind string
 		list func() ([]Choice, error)
@@ -108,6 +110,7 @@ func ListChoices(ctx context.Context, c *kube.Client, namespace string) Choices 
 				return nil, err
 			}
 			return choicesOf(l.Items, func(o batchv1.CronJob) (Choice, bool) {
+				cronJobs[o.UID] = true
 				return workloadChoice(kindCronJob, o.Name, o.Spec.JobTemplate.Spec.Template.Spec), true
 			}), nil
 		}},
@@ -117,7 +120,9 @@ func ListChoices(ctx context.Context, c *kube.Client, namespace string) Choices 
 				return nil, err
 			}
 			return choicesOf(l.Items, func(o batchv1.Job) (Choice, bool) {
-				startedBy[o.Name] = cronJobOf(o)
+				if uid, ok := cronJobOf(o); ok {
+					startedBy[o.Name] = uid
+				}
 				return workloadChoice("Job", o.Name, o.Spec.Template.Spec), true
 			}), nil
 		}},
@@ -141,20 +146,17 @@ func ListChoices(ctx context.Context, c *kube.Client, namespace string) Choices 
 	}
 	wg.Wait()
 
-	cronJobs := map[string]bool{}
 	res := Choices{Items: []Choice{}, Unlisted: []string{}}
 	for i, l := range listers {
 		if errs[i] != nil {
 			res.Unlisted = append(res.Unlisted, l.kind)
 			continue
 		}
-		for _, ch := range found[i] {
-			if ch.Kind == kindCronJob {
-				cronJobs[ch.Name] = true
-			}
-		}
-		if l.kind == "Job" { // listed after CronJob
-			found[i] = slices.DeleteFunc(found[i], func(ch Choice) bool { return cronJobs[startedBy[ch.Name]] })
+		if l.kind == "Job" {
+			found[i] = slices.DeleteFunc(found[i], func(ch Choice) bool {
+				uid, ok := startedBy[ch.Name]
+				return ok && cronJobs[uid]
+			})
 		}
 		sort.Slice(found[i], func(a, b int) bool { return found[i][a].Name < found[i][b].Name })
 		res.Items = append(res.Items, found[i]...)
@@ -170,12 +172,13 @@ func workloadChoice(kind, name string, spec corev1.PodSpec) Choice {
 	return ch
 }
 
-// cronJobOf names the CronJob that started j, or "".
-func cronJobOf(j batchv1.Job) string {
+// cronJobOf identifies the CronJob that started j, if one did. A CronJob
+// created again under the same name is another one.
+func cronJobOf(j batchv1.Job) (types.UID, bool) {
 	for _, o := range j.OwnerReferences {
 		if o.Kind == kindCronJob {
-			return o.Name
+			return o.UID, true
 		}
 	}
-	return ""
+	return "", false
 }

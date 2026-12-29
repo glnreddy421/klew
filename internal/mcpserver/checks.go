@@ -113,6 +113,8 @@ func (s *Server) checkUpgrade(ctx context.Context, _ *mcp.CallToolRequest, in up
 		r.Items[i].Title, r.Items[i].Detail = clean(r.Items[i].Title), clean(r.Items[i].Detail)
 		r.Items[i].Objects = mapSlice(r.Items[i].Objects, clean)
 	}
-	r.NotChecked = capSlice(mapSlice(r.NotChecked, clean), maxWarnings)
+	if len(r.NotChecked) > 0 {
+		r.NotChecked = briefWarnings(r.NotChecked)
+	}
 	return nil, r, nil
 }
