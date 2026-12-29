@@ -85,7 +85,7 @@ func Check(ctx context.Context, c *kube.Client, target string) (Report, error) {
 }
 
 func (k *checker) run(ctx context.Context, target string) (Report, error) {
-	v, err := k.c.Clientset.Discovery().ServerVersion()
+	v, err := k.c.Clientset.Discovery().ServerVersionWithContext(ctx)
 	if err != nil {
 		return Report{}, fmt.Errorf("read the cluster's version: %w", err)
 	}
@@ -115,7 +115,9 @@ func (k *checker) run(ctx context.Context, target string) (Report, error) {
 	if lib, ok := libraryMinor(); ok && k.to > lib {
 		k.rep.Notes = append(k.rep.Notes, fmt.Sprintf("this version of Klew knows API removals as planned in Kubernetes 1.%d; later plans may differ", lib))
 	}
-	k.rep.Notes = append(k.rep.Notes, "only the running cluster was checked: manifests in Git, Helm charts, custom resources and add-ons may need changes too, so read the release notes")
+	k.rep.Notes = append(k.rep.Notes,
+		"calls to deprecated APIs come from the record of one API server since it last started; with several, the others may have seen more",
+		"only the running cluster was checked: manifests in Git, Helm charts, custom resources and add-ons may need changes too, so read the release notes")
 	sort.SliceStable(k.rep.Items, func(i, j int) bool {
 		return k.rep.Items[i].Level == Blocker && k.rep.Items[j].Level != Blocker
 	})

@@ -1,4 +1,4 @@
-import { parseInspectKey } from './matches'
+import { inspectRowForKey, parseInspectKey, rowKeysMatch } from './matches'
 
 /** Compact breadcrumb segments for the active investigation context. */
 export function investigationBreadcrumb({
@@ -63,4 +63,26 @@ export function withInspectNamespace(row, view, fallbackNamespace = '') {
   if (!row || row.namespace || !NAMESPACED_BUILTIN_KINDS.has(row.kind)) return row
   const ns = investigationNamespace(view) || fallbackNamespace
   return ns ? { ...row, namespace: ns } : row
+}
+
+/**
+ * Row for key in rows. Investigation rows may carry no namespace; they are in
+ * the investigated one, so they never stand for an object of another.
+ */
+export function findInspectRow(rows, key, view) {
+  if (!key) return null
+  const want = parseInspectKey(key)?.namespace || ''
+  for (const r of rows || []) {
+    if (!rowKeysMatch(r.key, key)) continue
+    const row = withInspectNamespace(r, view)
+    if (!want || !row.namespace || row.namespace === want) return row
+  }
+  return null
+}
+
+/** Row for an object that is in no list, from the snapshot or its key alone. */
+export function unlistedInspectRow(key, view) {
+  const want = parseInspectKey(key)?.namespace || ''
+  const elsewhere = want && want !== investigationNamespace(view)
+  return withInspectNamespace(inspectRowForKey(key, elsewhere ? {} : view, []), view)
 }

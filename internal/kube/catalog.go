@@ -1,6 +1,7 @@
 package kube
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -228,12 +229,16 @@ func InvalidateCatalogDiscovery(client *Client) {
 	globalDiscoveryCache.invalidate(client)
 }
 
-func discoverAPIResources(client *Client) ([]DiscoveredResource, []string, error) {
+func discoverAPIResources(ctx context.Context, client *Client) ([]DiscoveredResource, []string, error) {
 	if cached, failed, ok := globalDiscoveryCache.get(client); ok {
 		return cached, failed, nil
 	}
 	disco := client.Clientset.Discovery()
-	lists, failed, err := fetchPreferredResourceLists(disco)
+	lists, failed, err := fetchPreferredResourceLists(ctx, disco)
+	if err == nil {
+		// Groups cut off by the caller's deadline did not fail; do not cache that.
+		err = ctx.Err()
+	}
 	if err != nil {
 		return nil, failed, err
 	}
@@ -248,11 +253,11 @@ func discoverAPIResources(client *Client) ([]DiscoveredResource, []string, error
 }
 
 type preferredDiscovery interface {
-	ServerPreferredResources() ([]*metav1.APIResourceList, error)
+	ServerPreferredResourcesWithContext(ctx context.Context) ([]*metav1.APIResourceList, error)
 }
 
-func fetchPreferredResourceLists(disco preferredDiscovery) ([]*metav1.APIResourceList, []string, error) {
-	lists, err := disco.ServerPreferredResources()
+func fetchPreferredResourceLists(ctx context.Context, disco preferredDiscovery) ([]*metav1.APIResourceList, []string, error) {
+	lists, err := disco.ServerPreferredResourcesWithContext(ctx)
 	var failed []string
 	if err != nil {
 		var groupErr *discovery.ErrGroupDiscoveryFailed

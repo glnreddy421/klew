@@ -899,18 +899,31 @@ export default function App() {
 
   // Opens an object named on another screen in the Resources inspector:
   // Resources switches to its type, selects it and clears the request.
+  const selectedContext = cluster.selectedContext || cluster.currentContext || ''
   const [openRequest, setOpenRequest] = useState(null)
   const [revealInspector, setRevealInspector] = useState(0)
   const onOpenRequestDone = useCallback(() => {
     setOpenRequest(null)
-    setRevealInspector((n) => n + 1)
   }, [])
   const openObject = useCallback(({ kind, name, namespace }) => {
     setInvestigateMode(MODE_WATCH)
-    if (!browseScopeIncludes(browseScope, namespace)) setBrowseScope(singleBrowseScope(namespace))
-    setOpenRequest({ kind, key: buildInspectKey(kind, name, namespace) })
+    const lockedElsewhere = resourcesNamespaceLocked && !browseScopeIncludes(lockedResourcesScope, namespace)
+    // Look past the running investigation's namespace; the run itself goes on.
+    if (lockedElsewhere) setResourcesBrowseLens(RESOURCES_BROWSE_LENS.ALL)
+    if ((lockedElsewhere || !resourcesNamespaceLocked) && !browseScopeIncludes(browseScope, namespace)) {
+      setBrowseScope(singleBrowseScope(namespace))
+    }
+    setOpenRequest({ context: selectedContext, kind, key: buildInspectKey(kind, name, namespace) })
     navigateTo('resources')
-  }, [navigateTo, browseScope])
+  }, [navigateTo, browseScope, resourcesNamespaceLocked, lockedResourcesScope, selectedContext])
+  // Once Resources is up: its shell ignores a change made before it mounted.
+  useEffect(() => {
+    if (openRequest) setRevealInspector((n) => n + 1)
+  }, [openRequest])
+  // Leaving Resources or the cluster drops a request that was not met yet.
+  useEffect(() => {
+    if (openRequest && (tab !== 'resources' || openRequest.context !== selectedContext)) setOpenRequest(null)
+  }, [openRequest, tab, selectedContext])
 
   const onInvestigateModeChange = useCallback((mode) => {
     if (mode === MODE_REACH) {
@@ -1530,7 +1543,7 @@ export default function App() {
         investigateChrome={investigateChrome}
         reach={reach}
         onOpenObject={openObject}
-        openRequest={openRequest}
+        openRequest={openRequest?.context === selectedContext ? openRequest : null}
         onOpenRequestDone={onOpenRequestDone}
         resourcesBrowseLens={resourcesBrowseLens}
         onResourcesBrowseLensChange={onResourcesBrowseLensChange}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  choicesFor, filterOptions, parseNamespace, parsePort, parseStepObject, portsFor, reachHeadline, reachPath,
+  choicesFor, filterOptions, parseNamespace, parsePort, parseStepObject, pickerRows, portLabel, portsFor, reachHeadline, reachPath,
 } from './reach.js'
 
 const choices = {
@@ -23,6 +23,7 @@ describe('reach', () => {
     expect(reachHeadline(result('blocked', ['DNS', 'blocked']))).toMatch(/blocks DNS/)
     expect(reachHeadline(result('blocked', ['Service port', 'blocked']))).toMatch(/Service/)
     expect(reachHeadline(result('blocked', ['DNS', 'blocked'], ['Incoming rules', 'blocked']))).toMatch(/2 places/)
+    expect(reachHeadline(result('blocked', ['Outgoing rules', 'partial'], ['Incoming rules', 'partial'], ['Both rules', 'blocked']))).toMatch(/NetworkPolicy blocks it/)
     expect(reachHeadline(result('allowed'))).toMatch(/^Yes/)
     expect(reachHeadline(result('unclear'))).toMatch(/^Unclear/)
   })
@@ -56,6 +57,15 @@ describe('reach', () => {
     expect(parseNamespace('Team A')).toBe('')
     expect(parseStepObject('NetworkPolicy/shop/deny')).toEqual({ kind: 'NetworkPolicy', namespace: 'shop', name: 'deny' })
     expect(parseStepObject('nope')).toBeNull()
+  })
+
+  it('keeps typed text selectable', () => {
+    const opts = portsFor('Service/payments', choices)
+    const rows = (q) => pickerRows(opts, q, { parseCustom: parsePort, format: portLabel }).rows
+    expect(rows('80/TCP').map((r) => r.value)).toEqual(['80/TCP'])
+    expect(rows('80').filter((r) => r.value === '80/TCP')).toHaveLength(1)
+    expect(rows('81')).toEqual([{ value: '81/TCP', label: 'Use 81', note: '' }])
+    expect(pickerRows(opts, '', { max: 1 })).toMatchObject({ rows: [{ value: '80/TCP' }], total: 2 })
   })
 
   it('searches names and kinds', () => {

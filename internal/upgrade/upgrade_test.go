@@ -12,7 +12,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/version"
+	"k8s.io/client-go/discovery"
 	fakediscovery "k8s.io/client-go/discovery/fake"
 	"k8s.io/client-go/kubernetes/fake"
 
@@ -143,5 +145,36 @@ func TestWriter(t *testing.T) {
 	o.SetAnnotations(map[string]string{lastApplied: `{"apiVersion":"policy/v1beta1","kind":"PodDisruptionBudget"}`})
 	if got := writer(o, "policy/v1beta1"); got != "kubectl apply" {
 		t.Errorf("writer = %q", got)
+	}
+}
+
+type halfDiscovered struct{ *fake.Clientset }
+
+type halfDiscovery struct{ *fakediscovery.FakeDiscovery }
+
+func (h halfDiscovered) Discovery() discovery.DiscoveryInterfaces {
+	return halfDiscovery{h.Clientset.Discovery().(*fakediscovery.FakeDiscovery)}
+}
+
+func (h halfDiscovery) ServerPreferredResourcesWithContext(context.Context) ([]*metav1.APIResourceList, error) {
+	return []*metav1.APIResourceList{{GroupVersion: "v1"}}, &discovery.ErrGroupDiscoveryFailed{
+		Groups: map[schema.GroupVersion]error{{Group: "policy", Version: "v1"}: errors.New("unavailable")}}
+}
+
+// A group the cluster listed but did not describe is reported, not taken for
+// having no objects.
+func TestGroupsThatDidNotAnswer(t *testing.T) {
+	cs := halfDiscovered{fake.NewClientset()}
+	cs.Clientset.Discovery().(*fakediscovery.FakeDiscovery).FakedServerVersion = &version.Info{GitVersion: "v1.24.0"}
+	k := &checker{c: &kube.Client{Clientset: cs, Context: t.Name()}, metrics: func(context.Context) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader("")), nil
+	}}
+	r, err := k.run(context.Background(), "1.25")
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(r.NotChecked, "\n")
+	if !strings.Contains(all, "PodDisruptionBudget in policy/v1beta1") || strings.Contains(all, "CronJob in") {
+		t.Errorf("not checked = %q", all)
 	}
 }

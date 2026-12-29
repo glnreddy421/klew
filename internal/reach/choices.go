@@ -2,6 +2,7 @@ package reach
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 
@@ -55,11 +56,14 @@ func serviceChoice(s corev1.Service) (Choice, bool) {
 	return ch, true
 }
 
-// ListChoices lists the Services, workloads and pods of namespace. Jobs a
-// CronJob made are left out: the CronJob stands for them.
+const kindCronJob = "CronJob"
+
+// ListChoices lists the Services, workloads and pods of namespace. Jobs of a
+// listed CronJob are left out: the CronJob stands for them.
 func ListChoices(ctx context.Context, c *kube.Client, namespace string) Choices {
 	cs := c.Clientset
 	opts := metav1.ListOptions{}
+	startedBy := map[string]string{} // Job → its CronJob; written only by the Job lister
 	listers := []struct {
 		kind string
 		list func() ([]Choice, error)
@@ -98,13 +102,13 @@ func ListChoices(ctx context.Context, c *kube.Client, namespace string) Choices 
 				return workloadChoice("DaemonSet", o.Name, o.Spec.Template.Spec), true
 			}), nil
 		}},
-		{"CronJob", func() ([]Choice, error) {
+		{kindCronJob, func() ([]Choice, error) {
 			l, err := cs.BatchV1().CronJobs(namespace).List(ctx, opts)
 			if err != nil {
 				return nil, err
 			}
 			return choicesOf(l.Items, func(o batchv1.CronJob) (Choice, bool) {
-				return workloadChoice("CronJob", o.Name, o.Spec.JobTemplate.Spec.Template.Spec), true
+				return workloadChoice(kindCronJob, o.Name, o.Spec.JobTemplate.Spec.Template.Spec), true
 			}), nil
 		}},
 		{"Job", func() ([]Choice, error) {
@@ -113,7 +117,8 @@ func ListChoices(ctx context.Context, c *kube.Client, namespace string) Choices 
 				return nil, err
 			}
 			return choicesOf(l.Items, func(o batchv1.Job) (Choice, bool) {
-				return workloadChoice("Job", o.Name, o.Spec.Template.Spec), !ownedByCronJob(o)
+				startedBy[o.Name] = cronJobOf(o)
+				return workloadChoice("Job", o.Name, o.Spec.Template.Spec), true
 			}), nil
 		}},
 		{"Pod", func() ([]Choice, error) {
@@ -136,11 +141,20 @@ func ListChoices(ctx context.Context, c *kube.Client, namespace string) Choices 
 	}
 	wg.Wait()
 
+	cronJobs := map[string]bool{}
 	res := Choices{Items: []Choice{}, Unlisted: []string{}}
 	for i, l := range listers {
 		if errs[i] != nil {
 			res.Unlisted = append(res.Unlisted, l.kind)
 			continue
+		}
+		for _, ch := range found[i] {
+			if ch.Kind == kindCronJob {
+				cronJobs[ch.Name] = true
+			}
+		}
+		if l.kind == "Job" { // listed after CronJob
+			found[i] = slices.DeleteFunc(found[i], func(ch Choice) bool { return cronJobs[startedBy[ch.Name]] })
 		}
 		sort.Slice(found[i], func(a, b int) bool { return found[i][a].Name < found[i][b].Name })
 		res.Items = append(res.Items, found[i]...)
@@ -156,11 +170,12 @@ func workloadChoice(kind, name string, spec corev1.PodSpec) Choice {
 	return ch
 }
 
-func ownedByCronJob(j batchv1.Job) bool {
+// cronJobOf names the CronJob that started j, or "".
+func cronJobOf(j batchv1.Job) string {
 	for _, o := range j.OwnerReferences {
-		if o.Kind == "CronJob" {
-			return true
+		if o.Kind == kindCronJob {
+			return o.Name
 		}
 	}
-	return false
+	return ""
 }

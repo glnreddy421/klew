@@ -4716,6 +4716,7 @@ export namespace reach {
 	    name: string;
 	    namespace: string;
 	    pods?: string[];
+	    pod_count?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Endpoint(source);
@@ -4727,6 +4728,7 @@ export namespace reach {
 	        this.name = source["name"];
 	        this.namespace = source["namespace"];
 	        this.pods = source["pods"];
+	        this.pod_count = source["pod_count"];
 	    }
 	}
 	export class Step {

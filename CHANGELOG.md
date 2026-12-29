@@ -13,7 +13,7 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 
 ### Command line and MCP
 
-- **Can A reach B?** — `klew reach -n shop checkout payments` (and the `klew_check_reachability` tool) follows a connection through the Service, its port and ready endpoints, DNS, and the NetworkPolicies on both sides, and names the object that blocks it. It only reads the cluster and sends no traffic. Cilium, Calico, Istio and admin policies are detected but not evaluated; the answer is then “unclear”.
+- **Can A reach B?** — `klew reach -n shop checkout payments` (and the `klew_check_reachability` tool) follows a connection through the Service, its port and ready endpoints, DNS, and the NetworkPolicies on both sides, and names the object that blocks it. It only reads the cluster and sends no traffic. Cilium, Calico, Istio and admin policies are detected but not evaluated; unless something else blocks the connection, the answer is then “unclear”.
 - **Upgrade check** — `klew upgrade-check` (and the `klew_check_upgrade` tool) lists what breaks on the next Kubernetes version, or one you name: API versions it removes that clients still call or that objects were last written with, nodes too old for the new control plane, and PodDisruptionBudgets that hold up node drains. Anything your permissions did not allow is listed as not checked.
 
 ### Investigation

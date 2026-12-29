@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -17,10 +18,6 @@ import (
 
 	"github.com/glnreddy421/klew/v2/internal/kube"
 )
-
-// maxPods caps the destination pods checked; a Service's pods nearly always
-// share their labels, so more adds nothing.
-const maxPods = 50
 
 // Request asks whether From can connect to To.
 type Request struct {
@@ -57,6 +54,8 @@ type checker struct {
 	ctx context.Context
 	c   *kube.Client
 	res Result
+	// reachable: at least one destination pod passes both sides' policies.
+	reachable bool
 }
 
 func (k *checker) step(name string, s Status, detail string, objects ...string) {
@@ -102,7 +101,7 @@ func (k *checker) run(req Request) (Result, error) {
 	if to.svc != nil {
 		return k.toService(src, to, port, proto)
 	}
-	n, label, err := podPort(to, port, proto)
+	pods, ports, label, err := podPorts(to, port, proto)
 	if err != nil {
 		return Result{}, err
 	}
@@ -112,11 +111,10 @@ func (k *checker) run(req Request) (Result, error) {
 	} else if !anyReady(to.pods) {
 		k.step("Destination", Note, fmt.Sprintf("none of the pods of %s is ready; they may not answer", to.Endpoint))
 	}
-	ports := make([]int32, len(to.pods))
-	for i := range ports {
-		ports[i] = n
+	if n := len(to.pods) - len(pods); n > 0 {
+		k.step("Container port", Note, fmt.Sprintf("%d of %d pods have no %s port named %q, so they are left out", n, len(to.pods), proto, port))
 	}
-	k.policies(src, to.pods, ports, proto, false)
+	k.policies(src, pods, ports, proto, false)
 	return k.finish(), nil
 }
 
@@ -145,7 +143,7 @@ func (k *checker) toService(src Pod, to target, port string, proto corev1.Protoc
 		targetText = strconv.Itoa(int(sp.Port))
 	}
 
-	backends := k.backends(svc, to.pods)
+	backends, notPods := k.backends(svc, sp, proto, to.pods)
 	headless := svc.Spec.ClusterIP == corev1.ClusterIPNone
 	detail := fmt.Sprintf("port %d goes to port %s on the pods", sp.Port, targetText)
 	if headless {
@@ -155,11 +153,13 @@ func (k *checker) toService(src Pod, to target, port string, proto corev1.Protoc
 	case len(svc.Spec.Selector) == 0 && len(backends) == 0:
 		k.step("Service", Unknown, "it has no selector, so its endpoints are managed by hand or by a controller; Klew cannot tell which pods they are", obj)
 		return k.finish(), nil
+	case notPods > 0:
+		k.step("Service", Unknown, fmt.Sprintf("it has no selector, and %d of its endpoints are not pods Klew can read, so they are not checked", notPods), obj)
 	case len(to.pods) == 0 && len(backends) == 0:
 		k.step("Service", StatusBlock, fmt.Sprintf("its selector %s matches no pods, so nothing answers", labelText(svc.Spec.Selector)), obj)
 		return k.finish(), nil
 	}
-	ready := make([]Pod, 0, len(backends))
+	ready := make([]backend, 0, len(backends))
 	for _, p := range backends {
 		if p.Ready {
 			ready = append(ready, p)
@@ -169,31 +169,24 @@ func (k *checker) toService(src Pod, to target, port string, proto corev1.Protoc
 	case len(ready) == 0 && !svc.Spec.PublishNotReadyAddresses:
 		k.step("Service", StatusBlock, fmt.Sprintf("%s, but it has no ready endpoints: none of its %d pods is ready", detail, max(len(backends), len(to.pods))), obj)
 		if len(backends) == 0 {
-			backends = to.pods
+			backends = asBackends(to.pods)
 		}
 	default:
-		if len(ready) > 0 {
+		if !svc.Spec.PublishNotReadyAddresses {
 			backends = ready
 		}
 		k.step("Service", OK, fmt.Sprintf("%s; %d ready", detail, len(ready)), obj)
 	}
 
-	var pods []Pod
-	var ports []int32
-	for _, p := range backends[:min(len(backends), maxPods)] {
-		n, ok := targetPort(p, sp, proto)
-		if headless {
-			n, ok = sp.Port, true
-		}
-		if !ok {
-			k.step("Service port", StatusBlock, fmt.Sprintf("targetPort %q is not the name of any %s port on pod %s", targetText, proto, p.Name), obj, object("Pod", p.Namespace, p.Name))
-			continue
-		}
-		pods, ports = append(pods, p), append(ports, n)
-	}
+	pods, ports := k.servedPorts(svc, sp, proto, targetText, backends)
 	if headless && len(pods) > 0 {
 		if n, ok := targetPort(pods[0], sp, proto); ok && n != sp.Port {
-			k.step("Service port", StatusBlock, fmt.Sprintf("the Service is headless, so port %d is used on the pods as it is, but its targetPort is %d; connect to %d instead", sp.Port, n, n), obj)
+			// The pods may listen on both; a declared port says they do.
+			s := Unknown
+			if !undeclared(pods[0], sp.Port, proto) {
+				s = Note
+			}
+			k.step("Service port", s, fmt.Sprintf("the Service is headless, so port %d is used on the pods as it is, not its targetPort %d; if nothing listens on %d, connect to %d instead", sp.Port, n, sp.Port, n), obj)
 		}
 	}
 	if len(pods) > 0 {
@@ -205,13 +198,48 @@ func (k *checker) toService(src Pod, to target, port string, proto corev1.Protoc
 	return k.finish(), nil
 }
 
+// servedPorts are the pods that serve the Service port, and the port it leads
+// to on each.
+func (k *checker) servedPorts(svc *corev1.Service, sp corev1.ServicePort, proto corev1.Protocol, targetText string, backends []backend) (pods []Pod, ports []int32) {
+	var unserved []Pod
+	for _, b := range backends {
+		n, ok := b.port, b.port != 0
+		if !ok && !b.unserved {
+			n, ok = targetPort(b.Pod, sp, proto)
+		}
+		if svc.Spec.ClusterIP == corev1.ClusterIPNone {
+			n, ok = sp.Port, true
+		}
+		if !ok {
+			unserved = append(unserved, b.Pod)
+			continue
+		}
+		pods, ports = append(pods, b.Pod), append(ports, n)
+	}
+	if len(unserved) > 0 {
+		// Without that port a pod gets no traffic from the Service; the rest do.
+		s, p := StatusBlock, unserved[0]
+		if len(pods) > 0 {
+			s = Note
+		}
+		detail := fmt.Sprintf("targetPort %q is not the name of any %s port on pod %s", targetText, proto, p.Name)
+		if len(svc.Spec.Selector) == 0 {
+			detail = fmt.Sprintf("its endpoints do not list port %d for pod %s", sp.Port, p.Name)
+		}
+		k.step("Service port", s, detail, object("Service", svc.Namespace, svc.Name), object("Pod", p.Namespace, p.Name))
+	}
+	return pods, ports
+}
+
 // policies checks egress from src and ingress to each of pods, each on the
-// port of the same index.
+// port of the same index. A pod counts as reachable only when both sides let
+// the connection through, so the two are combined pod by pod.
 func (k *checker) policies(src Pod, pods []Pod, ports []int32, proto corev1.Protocol, byName bool) {
 	k.res.To.Pods = nil
 	for _, p := range pods {
 		k.res.To.Pods = append(k.res.To.Pods, p.Name)
 	}
+	k.res.To.PodCount = len(pods)
 	dstNS := pods[0].Namespace
 	srcPolicies, srcErr := k.networkPolicies(src.Namespace)
 	dstPolicies, dstErr := srcPolicies, srcErr
@@ -220,40 +248,87 @@ func (k *checker) policies(src Pod, pods []Pod, ports []int32, proto corev1.Prot
 	}
 	srcNS, dstNSInfo := k.namespace(src.Namespace), k.namespace(dstNS)
 
+	var out, in []Status
 	switch {
 	case src.HostNetwork:
-		k.step("Outgoing rules", Unknown, fmt.Sprintf("pod %s uses the node's network, where NetworkPolicies generally do not apply", src.Name), object("Pod", src.Namespace, src.Name))
+		k.step("Outgoing rules", Unknown, onNodeNetwork(src), object("Pod", src.Namespace, src.Name))
+		out = undecided(len(pods))
 	case srcErr != nil:
 		k.step("Outgoing rules", Unknown, srcErr.Error())
+		out = undecided(len(pods))
 	default:
-		k.direction("Outgoing rules", networkingv1.PolicyTypeEgress, src, pods, ports, proto, srcPolicies, dstNSInfo)
+		out = k.direction("Outgoing rules", networkingv1.PolicyTypeEgress, src, pods, ports, proto, srcPolicies, dstNSInfo)
 		if byName {
-			k.dns(src, srcPolicies)
+			k.dns(src, srcPolicies, srcNS)
 		}
 	}
-	switch {
-	case pods[0].HostNetwork:
-		k.step("Incoming rules", Unknown, fmt.Sprintf("pod %s uses the node's network, where NetworkPolicies generally do not apply", pods[0].Name), object("Pod", dstNS, pods[0].Name))
-	case dstErr != nil:
+	if dstErr != nil {
 		k.step("Incoming rules", Unknown, dstErr.Error())
-	default:
-		k.direction("Incoming rules", networkingv1.PolicyTypeIngress, src, pods, ports, proto, dstPolicies, srcNS)
+		in = undecided(len(pods))
+	} else {
+		in = k.direction("Incoming rules", networkingv1.PolicyTypeIngress, src, pods, ports, proto, dstPolicies, srcNS)
 	}
+	k.bothWays(pods, out, in)
 	k.otherPolicies(src.Namespace, dstNS)
 }
 
-// direction adds the step for one side: egress from src, or ingress to pods.
-func (k *checker) direction(name string, dir networkingv1.PolicyType, src Pod, pods []Pod, ports []int32, proto corev1.Protocol, policies []networkingv1.NetworkPolicy, peerNS Namespace) {
-	var blocked, passed []Pod
+func onNodeNetwork(p Pod) string {
+	return fmt.Sprintf("pod %s uses the node's network, where NetworkPolicies generally do not apply", p.Name)
+}
+
+func undecided(n int) []Status {
+	out := make([]Status, n)
+	for i := range out {
+		out[i] = Unknown
+	}
+	return out
+}
+
+// bothWays records whether any pod passes both sides, and says so when each
+// side lets some pods through but never the same ones.
+func (k *checker) bothWays(pods []Pod, out, in []Status) {
+	var outBlocked, inBlocked []string
+	stopped := 0
+	for i, p := range pods {
+		if out[i] == StatusBlock {
+			outBlocked = append(outBlocked, p.Name)
+		}
+		if in[i] == StatusBlock {
+			inBlocked = append(inBlocked, p.Name)
+		}
+		switch {
+		case out[i] == StatusBlock || in[i] == StatusBlock:
+			stopped++
+		case out[i] == OK && in[i] == OK:
+			k.reachable = true
+		}
+	}
+	if stopped == len(pods) && len(outBlocked) < len(pods) && len(inBlocked) < len(pods) {
+		k.step("Both rules", StatusBlock, fmt.Sprintf("no pod passes both sides: outgoing rules block %s, incoming rules block %s", list(outBlocked, 4), list(inBlocked, 4)))
+	}
+}
+
+// direction adds the step for one side, egress from src or ingress to pods,
+// and returns the outcome for each pod.
+func (k *checker) direction(name string, dir networkingv1.PolicyType, src Pod, pods []Pod, ports []int32, proto corev1.Protocol, policies []networkingv1.NetworkPolicy, peerNS Namespace) []Status {
+	egress := dir == networkingv1.PolicyTypeEgress
+	outcomes := make([]Status, len(pods))
+	var blocked, passed, unsure []Pod
 	var last, firstBlocked policySide
 	blockedPort := int32(0)
-	unsure := ""
+	why := ""
 	for i, dst := range pods {
 		subject, peer := dst, src
-		if dir == networkingv1.PolicyTypeEgress {
+		if egress {
 			subject, peer = src, dst
 		}
-		side := evalPolicies(policies, dir, subject, peer, dst, peerNS, ports[i], proto)
+		var side policySide
+		if !egress && dst.HostNetwork {
+			side = policySide{allow: Unknown, unsure: onNodeNetwork(dst)}
+		} else {
+			side = evalPolicies(policies, dir, subject, peer, dst, peerNS, ports[i], proto)
+		}
+		outcomes[i] = side.allow
 		switch side.allow {
 		case StatusBlock:
 			if len(blocked) == 0 {
@@ -261,58 +336,64 @@ func (k *checker) direction(name string, dir networkingv1.PolicyType, src Pod, p
 			}
 			blocked = append(blocked, dst)
 		case Unknown:
-			unsure = side.unsure
+			unsure, why = append(unsure, dst), side.unsure
 		default:
 			passed = append(passed, dst)
-			last = side
+			// A policy that allows it says more than there being none.
+			if len(passed) == 1 || len(side.selecting) > 0 {
+				last = side
+			}
 		}
 		if side.viaIP && side.allow == OK {
 			k.caveat("NetworkPolicy %s allows this only through an ipBlock; some network plugins, such as Cilium, do not apply ipBlock to pods", side.allowing)
 		}
 	}
-	subject := src
-	if dir == networkingv1.PolicyTypeIngress {
-		subject = pods[0]
-		if len(blocked) > 0 {
-			subject = blocked[0]
+	if len(blocked) == 0 {
+		subject := src
+		if !egress {
+			subject = pods[0]
+		}
+		switch {
+		case len(unsure) > 0:
+			var objs []string
+			if !egress && unsure[0].HostNetwork {
+				objs = []string{object("Pod", unsure[0].Namespace, unsure[0].Name)}
+			}
+			k.step(name, Unknown, why, objs...)
+		case len(last.selecting) == 0:
+			k.step(name, OK, fmt.Sprintf("no NetworkPolicy restricts it in namespace %s", subject.Namespace))
+		default:
+			k.step(name, OK, fmt.Sprintf("NetworkPolicy %s allows it", last.allowing), object("NetworkPolicy", subject.Namespace, last.allowing))
+		}
+		return outcomes
+	}
+
+	subject, peer, verb, direction := blocked[0], src, "from", "incoming"
+	if egress {
+		subject, peer, verb, direction = src, blocked[0], "to", "outgoing"
+	}
+	names := make([]string, 0, len(firstBlocked.selecting))
+	objs := make([]string, 0, len(firstBlocked.selecting))
+	for _, np := range firstBlocked.selecting {
+		names = append(names, np.Name)
+		objs = append(objs, object("NetworkPolicy", np.Namespace, np.Name))
+	}
+	detail := fmt.Sprintf("%s %s traffic of pod %s, and no rule allows traffic %s pod %s (%s, namespace %s) on port %d/%s. Allowed: %s",
+		restricts(names), direction, subject.Name, verb, peer.Name, labelText(peer.Labels), peer.Namespace, blockedPort, proto, describePeers(firstBlocked.selecting, dir))
+	status := StatusBlock
+	if len(blocked) < len(pods) {
+		detail = fmt.Sprintf("%d of %d pods are blocked. %s", len(blocked), len(pods), detail)
+		if len(unsure) > 0 {
+			detail += fmt.Sprintf(". %d more cannot be decided: %s", len(unsure), why)
+		}
+		// With no pod known to pass, the undecided ones may all work or not.
+		status = StatusPartial
+		if len(passed) == 0 {
+			status = Unknown
 		}
 	}
-	objs := func(nps []networkingv1.NetworkPolicy) []string {
-		var out []string
-		for _, np := range nps {
-			out = append(out, object("NetworkPolicy", np.Namespace, np.Name))
-		}
-		return out
-	}
-	switch {
-	case len(blocked) > 0:
-		peer, verb := src, "from"
-		if dir == networkingv1.PolicyTypeEgress {
-			peer, verb = blocked[0], "to"
-		}
-		direction := "incoming"
-		if dir == networkingv1.PolicyTypeEgress {
-			direction = "outgoing"
-		}
-		names := make([]string, 0, len(firstBlocked.selecting))
-		for _, np := range firstBlocked.selecting {
-			names = append(names, np.Name)
-		}
-		detail := fmt.Sprintf("%s %s traffic of pod %s, and no rule allows traffic %s pod %s (%s, namespace %s) on port %d/%s. Allowed: %s",
-			restricts(names), direction, subject.Name, verb, peer.Name, labelText(peer.Labels), peer.Namespace, blockedPort, proto, describePeers(firstBlocked.selecting, dir))
-		s := StatusBlock
-		if len(passed) > 0 {
-			s = StatusPartial
-			detail = fmt.Sprintf("%d of %d pods are blocked. %s", len(blocked), len(pods), detail)
-		}
-		k.step(name, s, detail, objs(firstBlocked.selecting)...)
-	case unsure != "":
-		k.step(name, Unknown, unsure+", so a policy that depends on them cannot be decided")
-	case len(last.selecting) == 0:
-		k.step(name, OK, fmt.Sprintf("no NetworkPolicy restricts it in namespace %s", subject.Namespace))
-	default:
-		k.step(name, OK, fmt.Sprintf("NetworkPolicy %s allows it", last.allowing), object("NetworkPolicy", subject.Namespace, last.allowing))
-	}
+	k.step(name, status, detail, objs...)
+	return outcomes
 }
 
 func restricts(names []string) string {
@@ -322,50 +403,79 @@ func restricts(names []string) string {
 	return "NetworkPolicies " + strings.Join(names, ", ") + " restrict"
 }
 
+const dnsNS = "kube-system"
+
 // dns checks that src may ask the cluster's DNS, without which the Service's
-// name does not resolve and the connection never starts.
-func (k *checker) dns(src Pod, policies []networkingv1.NetworkPolicy) {
+// name does not resolve and the connection never starts: src's outgoing rules
+// and the DNS pods' incoming ones.
+func (k *checker) dns(src Pod, policies []networkingv1.NetworkPolicy, srcNS Namespace) {
+	if src.OtherDNS {
+		k.step("DNS", Unknown, fmt.Sprintf("pod %s does not use the cluster's DNS (its dnsPolicy names other servers), so whether the Service's name resolves is not known", src.Name), object("Pod", src.Namespace, src.Name))
+		return
+	}
 	restricted := false
 	for _, np := range policies {
 		restricted = restricted || hasType(np, networkingv1.PolicyTypeEgress) && selects(&np.Spec.PodSelector, src.Labels)
 	}
-	if !restricted {
-		return
-	}
-	const dnsNS = "kube-system"
 	pods, err := k.listPods(dnsNS, "k8s-app=kube-dns")
 	if err != nil || len(pods) == 0 {
-		k.step("DNS", Unknown, "outgoing traffic is restricted, and the cluster's DNS pods could not be found to check that names still resolve")
+		if restricted {
+			k.step("DNS", Unknown, "outgoing traffic is restricted, and the cluster's DNS pods could not be found to check that names still resolve")
+		} else if err != nil {
+			k.caveat("namespace %s could not be read, so rules that keep pods from the cluster's DNS are not ruled out", dnsNS)
+		}
 		return
 	}
-	var side policySide
+	dnsPolicies, err := k.networkPolicies(dnsNS)
+	if err != nil {
+		k.caveat("the NetworkPolicies of namespace %s could not be read, so rules that keep pods from the cluster's DNS are not ruled out", dnsNS)
+	}
+	dst := pods[0]
+	var out, in policySide
 	for _, proto := range []corev1.Protocol{corev1.ProtocolUDP, corev1.ProtocolTCP} {
-		port, ok := namedPort(pods[0], map[corev1.Protocol]string{corev1.ProtocolUDP: "dns", corev1.ProtocolTCP: "dns-tcp"}[proto], proto)
+		port, ok := namedPort(dst, map[corev1.Protocol]string{corev1.ProtocolUDP: "dns", corev1.ProtocolTCP: "dns-tcp"}[proto], proto)
 		if !ok {
 			port = 53
 		}
-		side = evalPolicies(policies, networkingv1.PolicyTypeEgress, src, pods[0], pods[0], k.namespace(dnsNS), port, proto)
-		if side.allow != StatusBlock {
+		out = evalPolicies(policies, networkingv1.PolicyTypeEgress, src, dst, dst, k.namespace(dnsNS), port, proto)
+		in = evalPolicies(dnsPolicies, networkingv1.PolicyTypeIngress, dst, src, dst, srcNS, port, proto)
+		if dst.HostNetwork {
+			in = policySide{allow: OK}
+		}
+		if out.allow != StatusBlock && in.allow != StatusBlock {
 			break
 		}
 	}
-	var objs []string
-	for _, np := range side.selecting {
-		objs = append(objs, object("NetworkPolicy", np.Namespace, np.Name))
+	objs := func(sides ...policySide) []string {
+		var out []string
+		for _, s := range sides {
+			for _, np := range s.selecting {
+				out = append(out, object("NetworkPolicy", np.Namespace, np.Name))
+			}
+		}
+		return out
 	}
-	switch side.allow {
-	case StatusBlock:
-		k.step("DNS", StatusBlock, fmt.Sprintf("outgoing rules do not let pod %s reach the cluster's DNS (pods k8s-app=kube-dns in %s, port 53), so the Service's name does not resolve", src.Name, dnsNS), objs...)
-	case Unknown:
-		k.step("DNS", Unknown, side.unsure)
-	default:
-		k.step("DNS", OK, "outgoing rules allow the cluster's DNS", objs...)
+	const where = "the cluster's DNS (pods k8s-app=kube-dns in " + dnsNS + ", port 53)"
+	switch {
+	case out.allow == StatusBlock:
+		k.step("DNS", StatusBlock, fmt.Sprintf("outgoing rules do not let pod %s reach %s, so the Service's name does not resolve", src.Name, where), objs(out)...)
+	case in.allow == StatusBlock:
+		k.step("DNS", StatusBlock, fmt.Sprintf("incoming rules of %s do not let pod %s in, so the Service's name does not resolve", where, src.Name), objs(in)...)
+	case out.allow == Unknown:
+		k.step("DNS", Unknown, out.unsure)
+	case in.allow == Unknown:
+		k.step("DNS", Unknown, in.unsure)
+	case restricted:
+		k.step("DNS", OK, "outgoing rules allow the cluster's DNS", objs(out, in)...)
+	case len(in.selecting) > 0:
+		k.step("DNS", OK, "the cluster's DNS accepts it", objs(in)...)
 	}
 }
 
 func (k *checker) finish() Result {
 	r := &k.res
 	var blocked, partial, unknown, policy *Step
+	certain := k.reachable
 	for i := range r.Steps {
 		s := &r.Steps[i]
 		switch s.Status {
@@ -379,6 +489,10 @@ func (k *checker) finish() Result {
 			if unknown == nil {
 				unknown = s
 			}
+			// These hold for every pod, so none is known to be reachable.
+			if s.Name == "Service port" || s.Name == "DNS" || s.Name == "Other policies" {
+				certain = false
+			}
 		}
 		if (s.Status == StatusBlock || s.Status == StatusPartial) && (strings.HasSuffix(s.Name, "rules") || s.Name == "DNS") {
 			policy = s
@@ -391,7 +505,7 @@ func (k *checker) finish() Result {
 	switch {
 	case blocked != nil:
 		r.Verdict, r.Summary = Blocked, what+" is blocked: "+blocked.Detail
-	case partial != nil:
+	case partial != nil && certain:
 		r.Verdict, r.Summary = Partial, what+" works only for some pods: "+partial.Detail
 	case unknown != nil:
 		r.Verdict, r.Summary = Unclear, what+" cannot be decided: "+unknown.Detail
@@ -441,10 +555,19 @@ var otherPolicyGroups = map[string]map[string]bool{
 }
 
 func (k *checker) otherPolicies(namespaces ...string) {
-	resources, err := kube.DiscoverResources(k.c)
+	resources, failed, err := kube.DiscoverResources(k.ctx, k.c)
 	if err != nil {
-		k.caveat("the cluster's API types could not be listed, so policies other than NetworkPolicy are not ruled out")
+		k.step("Other policies", Unknown, "the cluster's API types could not be listed, so policies other than NetworkPolicy are not ruled out")
 		return
+	}
+	var missing []string
+	for _, gv := range failed {
+		if group, _, _ := strings.Cut(gv, "/"); otherPolicyGroups[group] != nil {
+			missing = append(missing, gv)
+		}
+	}
+	if len(missing) > 0 {
+		k.step("Other policies", Unknown, fmt.Sprintf("the cluster did not answer for %s, so policies of that kind may also apply", strings.Join(missing, ", ")))
 	}
 	seen := map[string]bool{}
 	var found, unread []string
@@ -506,49 +629,97 @@ func (k *checker) listPods(ns, selector string) ([]Pod, error) {
 	return out, nil
 }
 
+// backend is a pod behind a Service. port is the one its EndpointSlice gives
+// for the Service port, or 0 when that must come from the targetPort.
+type backend struct {
+	Pod
+	port int32
+	// unserved: a hand-made EndpointSlice lists the pod without that port.
+	unserved bool
+}
+
+func asBackends(pods []Pod) []backend {
+	out := make([]backend, len(pods))
+	for i, p := range pods {
+		out[i].Pod = p
+	}
+	return out
+}
+
 // backends are the Service's pods according to its EndpointSlices; when those
-// cannot be read, the pods its selector matches.
-func (k *checker) backends(svc *corev1.Service, selected []Pod) []Pod {
+// cannot be read, the pods its selector matches. notPods counts endpoints of
+// a Service without a selector that are not pods, or could not be read.
+func (k *checker) backends(svc *corev1.Service, sp corev1.ServicePort, proto corev1.Protocol, selected []Pod) (out []backend, notPods int) {
 	l, err := k.c.Clientset.DiscoveryV1().EndpointSlices(svc.Namespace).List(k.ctx, metav1.ListOptions{
 		LabelSelector: discoveryv1.LabelServiceName + "=" + svc.Name,
 	})
 	if err != nil {
 		k.caveat("the Service's EndpointSlices could not be read, so its selector and the pods' readiness were used")
-		return selected
+		return asBackends(selected), 0
 	}
 	byName := map[string]Pod{}
 	for _, p := range selected {
 		byName[p.Name] = p
 	}
-	var out []Pod
-	seen := map[string]bool{}
+	manual := len(svc.Spec.Selector) == 0
+	index := map[string]int{}
 	for _, s := range l.Items {
+		port := slicePort(s, sp.Name, proto)
+		unserved := manual && port == 0 && len(s.Ports) > 0
 		for _, ep := range s.Endpoints {
-			if ep.TargetRef == nil || ep.TargetRef.Kind != "Pod" || seen[ep.TargetRef.Name] {
+			if ep.TargetRef == nil || ep.TargetRef.Kind != "Pod" {
+				if manual {
+					notPods++
+				}
+				continue
+			}
+			// A pod can be in several slices, one per set of ports.
+			if i, seen := index[ep.TargetRef.Name]; seen {
+				if out[i].port == 0 && port != 0 {
+					out[i].port, out[i].unserved = port, false
+				}
 				continue
 			}
 			p, ok := byName[ep.TargetRef.Name]
 			if !ok {
-				if len(svc.Spec.Selector) > 0 {
+				if !manual {
 					continue // being deleted
 				}
 				obj, err := k.c.Clientset.CoreV1().Pods(svc.Namespace).Get(k.ctx, ep.TargetRef.Name, metav1.GetOptions{})
 				if err != nil {
+					notPods++
 					continue
 				}
 				p = toPod(*obj)
 			}
-			seen[p.Name] = true
 			p.Ready = ep.Conditions.Ready == nil || *ep.Conditions.Ready
-			out = append(out, p)
+			index[p.Name] = len(out)
+			out = append(out, backend{Pod: p, port: port, unserved: unserved})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
+	return out, notPods
+}
+
+// slicePort is the pod port s gives for the Service port called name, or 0.
+func slicePort(s discoveryv1.EndpointSlice, name string, proto corev1.Protocol) int32 {
+	for _, p := range s.Ports {
+		pname, pproto := "", corev1.ProtocolTCP
+		if p.Name != nil {
+			pname = *p.Name
+		}
+		if p.Protocol != nil {
+			pproto = *p.Protocol
+		}
+		if pname == name && pproto == proto && p.Port != nil {
+			return *p.Port
+		}
+	}
+	return 0
 }
 
 func toPod(p corev1.Pod) Pod {
-	out := Pod{Name: p.Name, Namespace: p.Namespace, Labels: p.Labels, HostNetwork: p.Spec.HostNetwork}
+	out := Pod{Name: p.Name, Namespace: p.Namespace, Labels: p.Labels, HostNetwork: p.Spec.HostNetwork, OtherDNS: otherDNS(p.Spec)}
 	for _, ip := range p.Status.PodIPs {
 		out.IPs = append(out.IPs, ip.IP)
 	}
@@ -562,6 +733,11 @@ func toPod(p corev1.Pod) Pod {
 	}
 	out.Ports = specPorts(p.Spec)
 	return out
+}
+
+// otherDNS reports whether pods of s ask servers other than the cluster's DNS.
+func otherDNS(s corev1.PodSpec) bool {
+	return s.DNSPolicy == corev1.DNSNone || s.DNSPolicy == corev1.DNSDefault
 }
 
 func specPorts(s corev1.PodSpec) []corev1.ContainerPort {
@@ -608,6 +784,30 @@ func (k *checker) resolve(ns, ref string, destination bool) (target, error) {
 		return target{}, fmt.Errorf("%s %q not found in namespace %q", kind, name, ns)
 	}
 	return target{}, fmt.Errorf("no workload, pod or Service named %q in namespace %q", name, ns)
+}
+
+// cronJobPods are the pods of the Jobs o started that have not finished.
+func (k *checker) cronJobPods(o *batchv1.CronJob) ([]Pod, error) {
+	l, err := k.c.Clientset.BatchV1().Jobs(o.Namespace).List(k.ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var out []Pod
+	for _, j := range l.Items {
+		if cronJobOf(j) != o.Name || j.Status.CompletionTime != nil || j.Spec.Selector == nil {
+			continue
+		}
+		s, err := metav1.LabelSelectorAsSelector(j.Spec.Selector)
+		if err != nil {
+			return nil, err
+		}
+		pods, err := k.listPods(o.Namespace, s.String())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, pods...)
+	}
+	return out, nil
 }
 
 func (k *checker) get(kind, ns, name string, destination bool) (target, error) {
@@ -667,6 +867,9 @@ func (k *checker) get(kind, ns, name string, destination bool) (target, error) {
 			return t, err
 		}
 		tmpl = o.Spec.JobTemplate.Spec.Template
+		if t.pods, err = k.cronJobPods(o); err != nil {
+			k.caveat("the Jobs of CronJob %s could not be read, so its pod template was used", name)
+		}
 	default:
 		return t, fmt.Errorf("%s is not supported; use a Service, Deployment, StatefulSet, DaemonSet, Job, CronJob or Pod", kind)
 	}
@@ -681,7 +884,7 @@ func (k *checker) get(kind, ns, name string, destination bool) (target, error) {
 	}
 	if len(t.pods) == 0 {
 		t.planned = true
-		t.pods = []Pod{{Name: name + " (template)", Namespace: ns, Labels: tmpl.Labels, HostNetwork: tmpl.Spec.HostNetwork, Ports: specPorts(tmpl.Spec)}}
+		t.pods = []Pod{{Name: name + " (template)", Namespace: ns, Labels: tmpl.Labels, HostNetwork: tmpl.Spec.HostNetwork, OtherDNS: otherDNS(tmpl.Spec), Ports: specPorts(tmpl.Spec)}}
 	}
 	return t, nil
 }

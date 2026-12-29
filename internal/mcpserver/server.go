@@ -60,7 +60,7 @@ type Server struct {
 
 	// Seams for tests.
 	newClient func(kubeContext, namespace string) (*kube.Client, error)
-	discover  func(client *kube.Client) ([]kube.DiscoveredResource, error)
+	discover  func(ctx context.Context, client *kube.Client) ([]kube.DiscoveredResource, []string, error)
 	// upgradeCheck is upgrade.Check.
 	upgradeCheck func(ctx context.Context, client *kube.Client, target string) (upgrade.Report, error)
 	runFor       func(ctx context.Context, client *kube.Client, opts engine.LiveOptions, d time.Duration) (model.InvestigationState, error)

@@ -195,7 +195,7 @@ func TestFetchPreferredResourceLists_PartialFailure(t *testing.T) {
 			},
 		},
 	}
-	lists, failed, err := fetchPreferredResourceLists(fake)
+	lists, failed, err := fetchPreferredResourceLists(context.Background(), fake)
 	if err != nil {
 		t.Fatalf("partial discovery should not fail when lists exist: %v", err)
 	}
@@ -218,7 +218,7 @@ type fakeDiscovery struct {
 	err   error
 }
 
-func (f *fakeDiscovery) ServerPreferredResources() ([]*metav1.APIResourceList, error) {
+func (f *fakeDiscovery) ServerPreferredResourcesWithContext(context.Context) ([]*metav1.APIResourceList, error) {
 	return f.lists, f.err
 }
 

@@ -58,11 +58,13 @@ func (s *Server) checkReachability(ctx context.Context, _ *mcp.CallToolRequest, 
 	if err != nil {
 		return nil, reachOut{}, err
 	}
-	toNS := ns
+	// given stays empty when it is omitted, so "db.billing" can name its own.
+	toNS, given := ns, ""
 	if in.ToNamespace != "" {
 		if toNS, err = parseNamespace(in.ToNamespace); err != nil {
 			return nil, reachOut{}, err
 		}
+		given = toNS
 	}
 	client, err := s.newClient(in.KubeContext, ns)
 	if err != nil {
@@ -76,7 +78,7 @@ func (s *Server) checkReachability(ctx context.Context, _ *mcp.CallToolRequest, 
 		}
 	}
 	r, err := reach.Check(ctx, client, reach.Request{
-		Namespace: ns, From: in.From, To: in.To, ToNamespace: in.ToNamespace, Port: in.Port, Protocol: in.Protocol,
+		Namespace: ns, From: in.From, To: in.To, ToNamespace: given, Port: in.Port, Protocol: in.Protocol,
 	})
 	if err != nil {
 		return nil, reachOut{}, fmt.Errorf("%s", clean(err.Error()))
@@ -86,6 +88,7 @@ func (s *Server) checkReachability(ctx context.Context, _ *mcp.CallToolRequest, 
 		r.Steps[i].Detail = clean(r.Steps[i].Detail)
 	}
 	r.Caveats = mapSlice(r.Caveats, clean)
+	// pod_count keeps the full number.
 	r.To.Pods = capSlice(r.To.Pods, 10)
 	return nil, reachOut{Context: client.Context, Result: r}, nil
 }

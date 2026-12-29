@@ -12,7 +12,7 @@ export const REACH_TO_KINDS = new Set(['Service', ...REACH_FROM_KINDS])
 export const canReachFrom = (kind) => REACH_FROM_KINDS.has(kind)
 export const canReachTo = (kind) => REACH_TO_KINDS.has(kind)
 
-const POLICY_STEPS = new Set(['Outgoing rules', 'Incoming rules'])
+const POLICY_STEPS = new Set(['Outgoing rules', 'Incoming rules', 'Both rules'])
 
 /** One-line answer, naming the kind of thing that blocks it. */
 export function reachHeadline(result) {
@@ -129,6 +129,21 @@ export function parsePort(text) {
 export function parseNamespace(text) {
   const t = String(text || '').trim()
   return /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(t) ? t : ''
+}
+
+/**
+ * Rows of a picker for a typed query, at most max, and how many matched. Text
+ * parseCustom accepts is always offered, even when its option is filtered out
+ * ("80/TCP" is listed as "80").
+ */
+export function pickerRows(options, query, { max = 100, parseCustom, format = String } = {}) {
+  const matches = filterOptions(options, query)
+  const rows = matches.slice(0, max)
+  const custom = parseCustom?.(query) || ''
+  if (custom && !rows.some((o) => o.value === custom)) {
+    rows.push(options.find((o) => o.value === custom) || { value: custom, label: `Use ${format(custom)}`, note: '' })
+  }
+  return { rows, total: matches.length }
 }
 
 /** Options matching a typed query, best first; all of them without a query. */

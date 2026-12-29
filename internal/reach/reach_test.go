@@ -210,10 +210,14 @@ func TestServiceProblems(t *testing.T) {
 	svc.Spec.ClusterIP = corev1.ClusterIPNone
 	objs = shop()
 	objs[4] = svc
-	want(t, check(t, toPayments, objs...), Blocked, "headless", "connect to 8080 instead")
+	want(t, check(t, toPayments, objs...), Unclear, "headless", "connect to 8080 instead")
+	// A pod that declares the Service's port too is known to listen on it.
+	objs[3] = pod("shop", "payments-1", "10.1.0.2", true, web, corev1.ContainerPort{ContainerPort: 80})
+	want(t, check(t, toPayments, objs...), Allowed, "headless")
 
 	svc = service("shop", "payments", 80, intstr.FromInt32(8080))
 	svc.Spec.Type, svc.Spec.ExternalName = corev1.ServiceTypeExternalName, "api.example.com"
+	objs = shop()
 	objs[4] = svc
 	want(t, check(t, toPayments, objs...), Unclear, "api.example.com")
 }

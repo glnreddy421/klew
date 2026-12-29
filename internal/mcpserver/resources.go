@@ -86,8 +86,8 @@ func (s *Server) registerResourceTools(srv *mcp.Server) {
 }
 
 // resolveType looks up typ in the cluster's discovered resources.
-func (s *Server) resolveType(client *kube.Client, typ string) (kube.DiscoveredResource, error) {
-	resources, err := s.discover(client)
+func (s *Server) resolveType(ctx context.Context, client *kube.Client, typ string) (kube.DiscoveredResource, error) {
+	resources, _, err := s.discover(ctx, client)
 	if err != nil {
 		return kube.DiscoveredResource{}, fmt.Errorf("discover API resources: %w", err)
 	}
@@ -173,7 +173,7 @@ func (s *Server) listResources(ctx context.Context, _ *mcp.CallToolRequest, in l
 	if err != nil {
 		return nil, listResourcesOut{}, err
 	}
-	r, err := s.resolveType(client, in.ResourceType)
+	r, err := s.resolveType(ctx, client, in.ResourceType)
 	if err != nil {
 		return nil, listResourcesOut{}, err
 	}
@@ -325,7 +325,7 @@ func (s *Server) getResource(ctx context.Context, _ *mcp.CallToolRequest, in get
 	if err != nil {
 		return nil, resourceGetOut{}, err
 	}
-	r, err := s.resolveType(client, in.ResourceType)
+	r, err := s.resolveType(ctx, client, in.ResourceType)
 	if err != nil {
 		return nil, resourceGetOut{}, err
 	}

@@ -56,6 +56,8 @@ type Endpoint struct {
 	Namespace string `json:"namespace"`
 	// Pods are the pods checked for this side.
 	Pods []string `json:"pods,omitempty"`
+	// PodCount is how many pods were checked, for when Pods is shortened.
+	PodCount int `json:"pod_count,omitempty"`
 }
 
 func (e Endpoint) String() string { return e.Namespace + "/" + strings.ToLower(e.Kind) + "/" + e.Name }
@@ -81,7 +83,9 @@ type Pod struct {
 	IPs         []string
 	HostNetwork bool
 	Ready       bool
-	Ports       []corev1.ContainerPort
+	// OtherDNS: it does not use the cluster's DNS.
+	OtherDNS bool
+	Ports    []corev1.ContainerPort
 }
 
 // Namespace holds a namespace's labels. Partial means the labels could not
@@ -108,6 +112,9 @@ type policySide struct {
 // at the other end, dest the pod whose port is being connected to.
 func evalPolicies(policies []networkingv1.NetworkPolicy, dir networkingv1.PolicyType, subject, peer, dest Pod, peerNS Namespace, port int32, proto corev1.Protocol) policySide {
 	side := policySide{allow: OK}
+	if subject.Namespace == peer.Namespace && subject.Name == peer.Name {
+		return side // a pod can always reach itself
+	}
 	for _, np := range policies {
 		if np.Namespace != subject.Namespace || !hasType(np, dir) || !selects(&np.Spec.PodSelector, subject.Labels) {
 			continue

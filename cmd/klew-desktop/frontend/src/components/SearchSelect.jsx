@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, PopoverPortal, usePopover, usePopoverFilter } from './shell/ClusterNamespacePopover.jsx'
-import { filterOptions } from '../lib/reach.js'
+import { pickerRows } from '../lib/reach.js'
 
 const MAX_SHOWN = 100
 
@@ -28,10 +28,9 @@ export function SearchSelect({
   const listRef = useRef(null)
   const buttonRef = useRef(null)
 
-  const matches = filterOptions(options, filter)
-  const custom = parseCustom?.(filter) || ''
-  const rows = matches.slice(0, MAX_SHOWN)
-  if (custom && !options.some((o) => o.value === custom)) rows.push({ value: custom, label: `Use ${format(custom)}`, note: '' })
+  const listId = useId()
+
+  const { rows, total } = pickerRows(options, filter, { max: MAX_SHOWN, parseCustom, format })
 
   useEffect(() => setActive(0), [filter, open])
   useEffect(() => {
@@ -86,6 +85,11 @@ export function SearchSelect({
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded={open}
+            aria-autocomplete="list"
+            aria-controls={listId}
+            aria-activedescendant={rows[active] ? `${listId}-${active}` : undefined}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             onKeyDown={onKeyDown}
@@ -95,11 +99,13 @@ export function SearchSelect({
             aria-label={`Search ${label}`}
           />
         </div>
-        <ul className="target-picker-list" role="listbox" aria-label={label} ref={listRef}>
+        <ul className="target-picker-list" id={listId} role="listbox" aria-label={label} ref={listRef}>
           {rows.map((o, i) => (
-            <li key={o.value}>
+            <li key={o.value} role="presentation">
               <button
                 type="button"
+                id={`${listId}-${i}`}
+                tabIndex={-1}
                 role="option"
                 aria-selected={o.value === value}
                 data-active={i === active}
@@ -112,11 +118,11 @@ export function SearchSelect({
               </button>
             </li>
           ))}
-          {matches.length > MAX_SHOWN && (
-            <li className="target-picker-note">Showing {MAX_SHOWN} of {matches.length}. Keep typing to narrow.</li>
+          {total > MAX_SHOWN && (
+            <li className="target-picker-note" role="presentation">Showing {MAX_SHOWN} of {total}. Keep typing to narrow.</li>
           )}
           {!rows.length && (
-            <li className="target-picker-note">
+            <li className="target-picker-note" role="presentation">
               {loading ? 'Loading…' : filter.trim() ? `Nothing matches "${filter.trim()}"` : emptyText}
             </li>
           )}

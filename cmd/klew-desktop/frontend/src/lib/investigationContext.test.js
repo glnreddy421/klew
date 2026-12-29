@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inspectRowFromKey, withInspectNamespace } from './investigationContext.js'
+import { findInspectRow, inspectRowFromKey, unlistedInspectRow, withInspectNamespace } from './investigationContext.js'
 import { inspectRowForKey } from './matches.js'
 import { inspectScope } from './inspectScope.js'
 
@@ -46,5 +46,21 @@ describe('inspector Pod scope on every entry path', () => {
     expect(row.namespace).toBe('')
     expect(headerFor(row, { detailNamespace: 'klew-lab' })).toBe('klew-lab')
     expect(headerFor(row)).not.toBe('Cluster-scoped')
+  })
+})
+
+describe('inspecting an object outside the investigated namespace', () => {
+  const view = { state: { namespaceScope: { primary: 'shop' }, snapshot: { namespace: 'shop' } } }
+  const rows = [{ key: 'NetworkPolicy/deny', kind: 'NetworkPolicy', name: 'deny' }]
+
+  it('does not take the same name in the investigated namespace', () => {
+    expect(findInspectRow(rows, 'NetworkPolicy/billing/deny', view)).toBeNull()
+    expect(unlistedInspectRow('NetworkPolicy/billing/deny', view)).toMatchObject({ name: 'deny', namespace: 'billing' })
+  })
+
+  it('still finds unqualified and cluster-scoped rows', () => {
+    expect(findInspectRow(rows, 'NetworkPolicy/shop/deny', view)).toMatchObject({ namespace: 'shop' })
+    expect(findInspectRow(rows, 'NetworkPolicy/deny', view)).toMatchObject({ namespace: 'shop' })
+    expect(findInspectRow([{ key: 'Node/n1', kind: 'Node', name: 'n1' }], 'Node/n1', view)).toMatchObject({ name: 'n1' })
   })
 })

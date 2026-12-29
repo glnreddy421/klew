@@ -18,4 +18,11 @@ func TestFinishSyncKeepsNewerSelection(t *testing.T) {
 	if _, moved := a.finishSync(fresh, "b", "shop"); moved || len(a.cluster.Namespaces) != 1 {
 		t.Fatalf("sync of the same selection was dropped: %+v", a.cluster)
 	}
+
+	// A namespace picked meanwhile stays, with the refreshed lists.
+	a.cluster = kube.ClusterState{SelectedContext: "b", SelectedNamespace: "billing", SyncError: "old"}
+	st, moved = a.finishSync(fresh, "b", "shop")
+	if moved || st.SelectedNamespace != "billing" || len(a.cluster.Namespaces) != 1 || a.cluster.SyncError != "" {
+		t.Fatalf("namespace change dropped the sync: %+v", a.cluster)
+	}
 }

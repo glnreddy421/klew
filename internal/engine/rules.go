@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -334,8 +333,10 @@ func (idx ownerIndex) of(ref model.ObjectRef) string {
 // findingSignals turns serious findings about objects other than pods into
 // signals. Pod state already reaches the verdict through container and event
 // signals; Services, ReplicaSets, Jobs and custom kinds otherwise would not.
+// Sandbox failures are the exception: their events do not say how serious or
+// what the cause is.
 func findingSignals(findings []model.Finding) []model.Signal {
-	var out []model.Signal
+	out := sandboxSignals(findings)
 	for _, f := range findings {
 		if f.Object.Kind == "Pod" || severityRank(f.Severity) < severityRank(model.SeverityHigh) {
 			continue
@@ -416,17 +417,6 @@ func leadWithWorstProblem(corr *Correlation, problems []model.Problem) {
 	if strings.HasSuffix(corr.LeadingSignal, " logs") {
 		for _, p := range problems {
 			if p.State == "RolloutDroppedRequests" {
-				corr.LeadingSignal = p.State
-				corr.HypothesisLabel = fmt.Sprintf("%s on %s", p.State, p.Object)
-				corr.Reasons = append([]string(nil), p.Facts[:min(2, len(p.Facts))]...)
-				return
-			}
-		}
-	}
-	// The raw event only says the sandbox failed; the problem says why.
-	if corr.LeadingSignal == "FailedCreatePodSandBox" || corr.LeadingSignal == "ContainerCreating" {
-		for _, p := range problems {
-			if slices.Contains(p.Rules, podSandboxRule) {
 				corr.LeadingSignal = p.State
 				corr.HypothesisLabel = fmt.Sprintf("%s on %s", p.State, p.Object)
 				corr.Reasons = append([]string(nil), p.Facts[:min(2, len(p.Facts))]...)

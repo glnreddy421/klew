@@ -68,15 +68,30 @@ func (k *checker) writtenAPIs(ctx context.Context) {
 		return
 	}
 	const what = "objects written with removed API versions"
-	served, err := kube.DiscoverResources(k.c)
+	served, failed, err := kube.DiscoverResources(ctx, k.c)
 	if err != nil {
 		k.notChecked(what, err)
 		return
 	}
+	missing := map[string]bool{}
+	for _, gv := range failed {
+		group, _, versioned := strings.Cut(gv, "/")
+		if !versioned {
+			group = "" // the core group's "v1"
+		}
+		missing[group] = true
+	}
 	for _, rm := range rms {
 		res, ok := listAs(served, rm)
 		if !ok {
-			continue // no such objects in this cluster
+			// Not served, unless the cluster failed to say so.
+			for _, g := range []string{rm.old.Group, rm.replacement.Group} {
+				if missing[g] {
+					k.rep.NotChecked = append(k.rep.NotChecked, fmt.Sprintf("%s (%s in %s): the cluster did not answer for that API group", what, rm.old.Kind, rm.old.GroupVersion()))
+					break
+				}
+			}
+			continue
 		}
 		l, err := kube.ListResources(ctx, k.c, res, kube.ResourceListOptions{Limit: listLimit})
 		if err != nil {

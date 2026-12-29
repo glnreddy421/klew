@@ -44,20 +44,47 @@ const podSandboxRule = "pod-sandbox"
 // it. Only pods that are still stuck count: the event alone also marks a
 // retry that worked.
 func sandboxRule(b model.EvidenceBundle) RuleResult {
-	res := RuleResult{Findings: sandboxFindings(b)}
+	findings := sandboxFindings(b)
+	return RuleResult{Findings: findings, Signals: sandboxSignals(findings)}
+}
+
+// sandboxSignals makes one signal per cause from the findings of sandboxRule,
+// skipping those of other rules.
+func sandboxSignals(findings []model.Finding) []model.Signal {
+	var out []model.Signal
 	seen := map[string]int{}
-	for _, f := range res.Findings {
-		if i, ok := seen[f.State]; ok {
-			res.Signals[i].Count++
+	for _, f := range findings {
+		if f.Rule != podSandboxRule {
 			continue
 		}
-		seen[f.State] = len(res.Signals)
-		res.Signals = append(res.Signals, model.Signal{
+		if i, ok := seen[f.State]; ok {
+			out[i].Count++
+			continue
+		}
+		seen[f.State] = len(out)
+		out = append(out, model.Signal{
 			ID: "pod_sandbox", Label: f.State, Severity: f.Severity, Strength: "strong", Source: "EVENT",
 			Count: 1, Score: 90, Confidence: 0.9, Evidence: "Pod/" + f.Object.Name + ": " + f.Facts[0], ObjectRef: f.Object,
 		})
 	}
-	return res
+	return out
+}
+
+// leadWithSandboxCause names the cause when a sandbox failure leads the
+// verdict: the raw event only says that creating the sandbox failed. It uses
+// the finding itself, as the problem it was grouped into may be named after
+// another failure of the same workload.
+func leadWithSandboxCause(corr *Correlation, b model.EvidenceBundle, findings []model.Finding) {
+	raw := corr.LeadingSignal == "FailedCreatePodSandBox" || corr.LeadingSignal == "ContainerCreating"
+	for _, f := range findings {
+		if f.Rule != podSandboxRule || !raw && f.State != corr.LeadingSignal {
+			continue
+		}
+		corr.LeadingSignal = f.State
+		corr.HypothesisLabel = fmt.Sprintf("%s on %s", f.State, newOwnerIndex(b).of(f.Object))
+		corr.Reasons = append([]string(nil), f.Facts[:min(2, len(f.Facts))]...)
+		return
+	}
 }
 
 // sandboxFindings reports pods that never started because the node could not
@@ -76,7 +103,7 @@ func sandboxFindings(b model.EvidenceBundle) []model.Finding {
 		if p.DeleteBy != "" || !waitingToStart(p) {
 			continue
 		}
-		msg := newestReasonMessage(events[p.Name], "FailedCreatePodSandBox")
+		msg := newestReasonMessage(eventsSince(events[p.Name], p.CreatedAt), "FailedCreatePodSandBox")
 		if msg == "" {
 			continue
 		}
@@ -114,9 +141,24 @@ func sandboxFindings(b model.EvidenceBundle) []model.Finding {
 			facts = append(facts, fmt.Sprintf("node %s is NotReady", f.pod.Node))
 		}
 		out = append(out, model.Finding{
-			Object:   model.ObjectRef{Kind: "Pod", Name: f.pod.Name, Namespace: f.pod.Namespace},
-			Severity: model.SeverityCritical, State: f.cause.state, Facts: facts,
+			Object: model.ObjectRef{Kind: "Pod", Name: f.pod.Name, Namespace: f.pod.Namespace},
+			Rule:   podSandboxRule, Severity: model.SeverityCritical, State: f.cause.state, Facts: facts,
 		})
+	}
+	return out
+}
+
+// eventsSince drops events from before created: a StatefulSet's pod keeps its
+// name when it is replaced, and the old pod's events with it.
+func eventsSince(events []model.EventRecord, created model.Timestamp) []model.EventRecord {
+	if created.IsZero() {
+		return events
+	}
+	var out []model.EventRecord
+	for _, e := range events {
+		if t := eventTime(e); t.IsZero() || !t.Before(created) {
+			out = append(out, e)
+		}
 	}
 	return out
 }

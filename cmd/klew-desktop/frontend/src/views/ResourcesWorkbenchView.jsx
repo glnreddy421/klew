@@ -5,9 +5,7 @@ import { InvestigationLoadingBanner } from '../components/incident/Investigation
 import { InvestigationSessionBanner } from '../components/incident/InvestigationSessionBanner'
 import {
   deriveMatchRows,
-  findRowByKey,
   getMatchedObjects,
-  inspectRowForKey,
   isInspectableKey,
   pickDefaultFocus,
   canonicalInspectKey,
@@ -28,7 +26,7 @@ import {
   listChromeForMode,
   loadLayoutMode,
 } from '../lib/incidentLayout'
-import { withInspectNamespace } from '../lib/investigationContext'
+import { findInspectRow, unlistedInspectRow } from '../lib/investigationContext'
 
 const ResourcesWorkbenchContext = createContext(null)
 
@@ -369,13 +367,9 @@ function useResourcesWorkbenchState({
 
   const inspectRow = useMemo(() => {
     if (inspectKey) {
-      const fromRows = findRowByKey(rows, inspectKey)
-      if (fromRows) return withInspectNamespace(fromRows, view)
-      const fromCatalog = findRowByKey(catalogEntities, inspectKey)
-      if (fromCatalog) return withInspectNamespace(fromCatalog, view)
-      const fromSnap = inspectRowForKey(inspectKey, view, allRows)
-      if (fromSnap) return withInspectNamespace(fromSnap, view)
-      return null
+      return findInspectRow(rows, inspectKey, view)
+        || findInspectRow(catalogEntities, inspectKey, view)
+        || unlistedInspectRow(inspectKey, view)
     }
     if (catalogBrowseActive) return null
     return rows[0] || null
@@ -385,8 +379,8 @@ function useResourcesWorkbenchState({
   // Objects opened on demand are not in the lists, so fall back to inspectRow.
   const traceRow = useMemo(() => {
     if (!inspectKey) return null
-    return findRowByKey(catalogEntities, inspectKey) || findRowByKey(allRows, inspectKey) || inspectRow
-  }, [inspectKey, catalogEntities, allRows, inspectRow])
+    return findInspectRow(catalogEntities, inspectKey, view) || findInspectRow(allRows, inspectKey, view) || inspectRow
+  }, [inspectKey, catalogEntities, allRows, inspectRow, view])
 
   const traceCatalogEnabled = Boolean(traceRow) && isWorkloadTraceKind(traceRow.kind)
 
@@ -465,6 +459,7 @@ function useResourcesWorkbenchState({
   ), [investigationNs, allRows, catalogEntities])
 
   const handleInspect = (key) => {
+    if (openRequest) onOpenRequestDone?.()
     onInspectKeyChange?.(canonicalInspectKey(key, resolveInspectNs()) || key)
   }
 
@@ -504,7 +499,9 @@ function useResourcesWorkbenchState({
       return keys
     })
     if (!keys.length) {
-      onInspectKeyChange?.(null)
+      // The list may still be loading, or be one the user cannot read. Show the
+      // requested object either way; the request waits for a list to select it in.
+      onInspectKeyChange?.(request && kind === request.kind ? request.key : null)
       return
     }
     if (request && kind === request.kind && entities[0].kind === request.kind) {

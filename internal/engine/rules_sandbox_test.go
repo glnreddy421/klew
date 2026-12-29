@@ -65,19 +65,44 @@ func TestSandboxIgnoresPodsThatStarted(t *testing.T) {
 	}
 }
 
-func TestSandboxCauseLeadsOverItsRawEvent(t *testing.T) {
-	problems := []model.Problem{
-		{Object: "Deployment/web", Severity: model.SeverityCritical, State: "ImagePullBackOff", Rules: []string{"pods"}},
-		{Object: "Pod/api", Severity: model.SeverityCritical, State: "NoPodIPs", Facts: []string{"why"}, Rules: []string{podSandboxRule}},
+// The cause leads the live verdict, even when another pod of the same
+// workload gives the grouped problem a different name.
+func TestSandboxCauseLeadsLive(t *testing.T) {
+	stuck, pull := startingPod("web-1", "node-3"), startingPod("web-0", "node-3")
+	pull.Containers[0].Reason = "ErrImageNeverPull"
+	owner := []model.ObjectRef{{Kind: "StatefulSet", Name: "web"}}
+	stuck.OwnerRefs, pull.OwnerRefs = owner, owner
+	b := model.EvidenceBundle{Namespace: "ns", CollectedAt: "2026-01-01T01:00:00Z", Pods: []model.PodSummary{pull, stuck},
+		Events: []model.EventRecord{podEvent("web-1", "FailedCreatePodSandBox", `Failed to create pod sandbox: no IP addresses available in range set`)}}
+	st := BootstrapState(b, model.NamespaceScope{}, "", model.ModeLive)
+	r := NewStore(st)
+	r.ApplySnapshot(b, model.WorkloadGraph{}, nil, model.Verdict{})
+	v := r.State().Verdict
+	if v.Status != model.VerdictCritical || v.LeadingSignal != "NoPodIPs" || v.LikelyTrigger != "NoPodIPs on StatefulSet/web" {
+		t.Errorf("verdict = %+v", v)
 	}
-	corr := Correlation{LeadingSignal: "FailedCreatePodSandBox"}
-	leadWithWorstProblem(&corr, problems)
-	if corr.LeadingSignal != "NoPodIPs" || corr.HypothesisLabel != "NoPodIPs on Pod/api" {
-		t.Errorf("corr = %+v", corr)
+}
+
+func TestSandboxCauseOnlyReplacesItsOwnSignal(t *testing.T) {
+	findings := []model.Finding{{Rule: podSandboxRule, Object: model.ObjectRef{Kind: "Pod", Name: "api"}, State: "NoPodIPs", Facts: []string{"why"}}}
+	corr := Correlation{LeadingSignal: "OOMKilled"}
+	leadWithSandboxCause(&corr, model.EvidenceBundle{}, findings)
+	if corr.LeadingSignal != "OOMKilled" {
+		t.Errorf("replaced a specific signal: %+v", corr)
 	}
-	other := Correlation{LeadingSignal: "OOMKilled"}
-	leadWithWorstProblem(&other, problems)
-	if other.LeadingSignal != "OOMKilled" {
-		t.Errorf("replaced a specific signal: %+v", other)
+}
+
+func TestSandboxIgnoresEventsOfAnEarlierPod(t *testing.T) {
+	p := startingPod("db-0", "node-3")
+	p.CreatedAt = "2026-01-01T00:10:00Z"
+	e := podEvent("db-0", "FailedCreatePodSandBox", "cni plugin not initialized")
+	e.LastSeen = "2026-01-01T00:05:00Z"
+	b := model.EvidenceBundle{Namespace: "ns", Pods: []model.PodSummary{p}, Events: []model.EventRecord{e}}
+	if got := sandboxFindings(b); len(got) != 0 {
+		t.Errorf("old event used: %+v", got)
+	}
+	b.Events[0].LastSeen = "2026-01-01T00:11:00Z"
+	if got := sandboxFindings(b); len(got) != 1 {
+		t.Errorf("current event dropped: %+v", got)
 	}
 }

@@ -2,6 +2,7 @@ package reach
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -103,33 +104,51 @@ func targetPort(p Pod, sp corev1.ServicePort, proto corev1.Protocol) (int32, boo
 	return sp.Port, true
 }
 
-// podPort is the port to use on a workload's or pod's own address.
-func podPort(to target, port string, proto corev1.Protocol) (int32, string, error) {
-	pod := to.pods[0]
+// podPorts are the port to use on each pod of a workload, at the pod's own
+// address. A name can stand for different numbers on different pods, as in the
+// middle of a rollout; pods without that name are left out.
+func podPorts(to target, port string, proto corev1.Protocol) ([]Pod, []int32, string, error) {
+	n := int32(0)
 	if port == "" {
 		var have []string
-		var n int32
-		for _, cp := range pod.Ports {
-			if portProtocol(cp.Protocol) == proto {
-				n = cp.ContainerPort
-				have = append(have, strconv.Itoa(int(n)))
+		for _, cp := range to.pods[0].Ports {
+			if portProtocol(cp.Protocol) != proto {
+				continue
+			}
+			if text := strconv.Itoa(int(cp.ContainerPort)); !slices.Contains(have, text) {
+				n, have = cp.ContainerPort, append(have, text)
 			}
 		}
 		if len(have) != 1 {
-			return 0, "", fmt.Errorf("name a port: %s %s declares %s", to.Kind, to.Name, orNone(have))
+			return nil, nil, "", fmt.Errorf("name a port: %s %s declares %s", to.Kind, to.Name, orNone(have))
 		}
-		return n, fmt.Sprintf("%d/%s", n, proto), nil
-	}
-	if n, err := strconv.ParseInt(port, 10, 32); err == nil {
-		if n < 1 || n > 65535 {
-			return 0, "", fmt.Errorf("port must be between 1 and 65535, not %s", port)
+	} else if v, err := strconv.ParseInt(port, 10, 32); err == nil {
+		if v < 1 || v > 65535 {
+			return nil, nil, "", fmt.Errorf("port must be between 1 and 65535, not %s", port)
 		}
-		return int32(n), fmt.Sprintf("%d/%s", n, proto), nil
+		n = int32(v)
 	}
-	if n, ok := namedPort(pod, port, proto); ok {
-		return n, fmt.Sprintf("%d/%s", n, proto), nil
+	var pods []Pod
+	var ports []int32
+	same := true
+	for _, p := range to.pods {
+		pn := n
+		if pn == 0 {
+			var ok bool
+			if pn, ok = namedPort(p, port, proto); !ok {
+				continue
+			}
+		}
+		pods, ports = append(pods, p), append(ports, pn)
+		same = same && pn == ports[0]
 	}
-	return 0, "", fmt.Errorf("no container of %s %s has a %s port named %q", to.Kind, to.Name, proto, port)
+	if len(pods) == 0 {
+		return nil, nil, "", fmt.Errorf("no container of %s %s has a %s port named %q", to.Kind, to.Name, proto, port)
+	}
+	if !same {
+		return pods, ports, port + "/" + string(proto), nil
+	}
+	return pods, ports, fmt.Sprintf("%d/%s", ports[0], proto), nil
 }
 
 func undeclared(p Pod, port int32, proto corev1.Protocol) bool {
