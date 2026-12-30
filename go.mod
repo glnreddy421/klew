@@ -5,19 +5,19 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	cel.dev/cel-go v0.33.4
+	cel.dev/cel-go v0.33.5
 	github.com/creack/pty v1.1.24
 	github.com/google/jsonschema-go v0.4.4
 	github.com/google/uuid v1.6.0
 	github.com/kloudmate/drain3 v0.0.0-20260304082619-bc42b50af108
 	github.com/modelcontextprotocol/go-sdk v1.9.1
-	github.com/wailsapp/wails/v2 v2.17.3
+	github.com/wailsapp/wails/v2 v2.17.4
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	k8s.io/api v0.38.0
 	k8s.io/apimachinery v0.38.0
 	k8s.io/client-go v0.38.0
-	k8s.io/metrics v0.37.4
+	k8s.io/metrics v0.38.0
 	modernc.org/sqlite v1.64.0
 	sigs.k8s.io/yaml v1.6.0
 )
