@@ -235,9 +235,18 @@ func TestHandMadeEndpoints(t *testing.T) {
 	// Unless that endpoint cannot answer either.
 	s.Endpoints[1].Conditions.Ready = new(false)
 	want(t, check(t, toPayments, objs()...), Blocked, "no rule allows traffic")
-	in.Spec.Ingress = []networkingv1.NetworkPolicyIngressRule{{Ports: np(8080)}}
 
+	// A headless Service's clients use its address whatever the port is called.
 	other := "metrics"
+	outside := slice("shop", "payments", nil)
+	outside.Name, outside.Ports = "payments-outside", []discoveryv1.EndpointPort{{Name: &other, Port: &port}}
+	outside.Endpoints = []discoveryv1.Endpoint{{Addresses: []string{"192.0.2.1"}}}
+	want(t, check(t, toPayments, append(objs(), outside)...), Blocked, "no rule allows traffic")
+	svc.Spec.ClusterIP = corev1.ClusterIPNone
+	want(t, check(t, toPayments, append(objs(), outside)...), Unclear, "1 of its endpoints are not pods")
+	svc.Spec.ClusterIP = ""
+
+	in.Spec.Ingress = []networkingv1.NetworkPolicyIngressRule{{Ports: np(8080)}}
 	s.Endpoints, s.Ports[0].Name = s.Endpoints[:1], &other
 	want(t, check(t, toPayments, objs()...), Blocked, "do not list port 80 for pod payments-1")
 }

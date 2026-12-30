@@ -739,13 +739,14 @@ func (k *checker) backends(svc *corev1.Service, sp corev1.ServicePort, proto cor
 		byName[p.Name] = p
 	}
 	manual := len(svc.Spec.Selector) == 0
+	headless := svc.Spec.ClusterIP == corev1.ClusterIPNone // ports are not looked up
 	index := map[string]int{}
 	for _, s := range l.Items {
 		port := slicePort(s, sp.Name, proto)
 		unserved := manual && port == 0 && len(s.Ports) > 0
 		for _, ep := range s.Endpoints {
 			ready := ep.Conditions.Ready == nil || *ep.Conditions.Ready
-			usable := !unserved && (ready || svc.Spec.PublishNotReadyAddresses)
+			usable := (headless || !unserved) && (ready || svc.Spec.PublishNotReadyAddresses)
 			if ep.TargetRef == nil || ep.TargetRef.Kind != "Pod" {
 				notPods += count(manual && usable)
 				continue
