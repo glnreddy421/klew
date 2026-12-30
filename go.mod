@@ -5,7 +5,7 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	cel.dev/cel-go v0.33.4
+	cel.dev/cel-go v0.33.5
 	github.com/creack/pty v1.1.24
 	github.com/google/jsonschema-go v0.4.4
 	github.com/google/uuid v1.6.0
