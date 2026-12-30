@@ -2,6 +2,10 @@ package kube
 
 import "sort"
 
+// CertificatesCollector lists cert-manager Certificates. It is not named
+// "certificates", which users' own collectors commonly are.
+const CertificatesCollector = "cert-manager-certificates"
+
 // Built-in generic collectors. Each lists one resource type for the rules in
 // the engine. Collectors for APIs a cluster may not have (Gateway API, OLM,
 // dynamic resource allocation) and for cluster-scoped kinds a namespaced user
@@ -37,6 +41,8 @@ func resourceCollectors() []EvidenceCollector {
 		{Name: "gateways", Group: "gateway.networking.k8s.io", Resource: "gateways", Optional: true},
 		{Name: "gatewayclasses", Group: "gateway.networking.k8s.io", Resource: "gatewayclasses", ClusterScoped: true, Optional: true},
 		{Name: "httproutes", Group: "gateway.networking.k8s.io", Resource: "httproutes", Optional: true},
+		// cert-manager: dates and conditions, never the TLS Secret
+		{Name: CertificatesCollector, Group: "cert-manager.io", Resource: "certificates", Optional: true},
 		// Admission policies
 		{Name: "validatingadmissionpolicies", Group: "admissionregistration.k8s.io", Resource: "validatingadmissionpolicies", ClusterScoped: true, Optional: true},
 		{Name: "validatingadmissionpolicybindings", Group: "admissionregistration.k8s.io", Resource: "validatingadmissionpolicybindings", ClusterScoped: true, Optional: true},

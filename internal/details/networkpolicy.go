@@ -3,9 +3,11 @@ package details
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	networkingv1 "k8s.io/api/networking/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type networkPolicyProvider struct{}
@@ -17,8 +19,11 @@ func (networkPolicyProvider) Build(ctx context.Context, req *Request) (*ObjectDe
 	if err != nil {
 		return nil, err
 	}
-	sel := selectorString(np.Spec.PodSelector.MatchLabels)
-	pods := podsMatchingLabels(req.Snapshot, np.Spec.PodSelector.MatchLabels)
+	sel := labelSelectorSummary(&np.Spec.PodSelector)
+	if sel == "" {
+		sel = "all pods"
+	}
+	podRows, podCount := networkPolicyPods(ctx, req, &np.Spec.PodSelector)
 	types := make([]string, 0, len(np.Spec.PolicyTypes))
 	for _, t := range np.Spec.PolicyTypes {
 		types = append(types, string(t))
@@ -30,12 +35,12 @@ func (networkPolicyProvider) Build(ctx context.Context, req *Request) (*ObjectDe
 		Summary: fields(
 			"Pod Selector", sel,
 			"Policy Types", strings.Join(types, ", "),
-			"Affected Pods", fmtInt(len(pods)),
+			"Affected Pods", podCount,
 		),
 	}
 	var sections []Section
 	sections = append(sections, sectionFields("podSelector", "Pod Selector", GroupRelationships, fields(
-		"Match Labels", sel,
+		"Selector", sel,
 	)))
 	if rows := netpolIngressRows(np.Spec.Ingress); len(rows) > 0 {
 		sections = append(sections, sectionTable("ingressRules", "Ingress Rules", GroupSpec,
@@ -48,13 +53,9 @@ func (networkPolicyProvider) Build(ctx context.Context, req *Request) (*ObjectDe
 	sections = append(sections, sectionFields("policyTypes", "Policy Types", GroupSpec, fields(
 		"Types", strings.Join(types, ", "),
 	)))
-	if len(pods) > 0 {
-		var rows [][]string
-		for _, p := range pods {
-			rows = append(rows, []string{p.Name, p.Phase, boolStr(p.Ready)})
-		}
+	if len(podRows) > 0 {
 		sections = append(sections, sectionTable("affectedPods", "Affected Pods", GroupRelationships,
-			[]string{"Name", "Phase", "Ready"}, rows))
+			[]string{"Name", "Phase", "Ready"}, podRows))
 	}
 	sections = append(sections, metaSections(np.Labels, np.Annotations, ownerRefsFromMeta(np.OwnerReferences, np.Namespace))...)
 	if mf := managedFieldsSection(np.ManagedFields); !mf.Empty() {
@@ -62,6 +63,34 @@ func (networkPolicyProvider) Build(ctx context.Context, req *Request) (*ObjectDe
 	}
 	detail.Sections = sections
 	return detail, nil
+}
+
+// networkPolicyPods lists the pods a policy selects and how many there are. An
+// empty selector selects every pod in the namespace. The count says so when
+// the pods cannot be listed, rather than reading as zero.
+func networkPolicyPods(ctx context.Context, req *Request, podSelector *metav1.LabelSelector) ([][]string, string) {
+	selector, err := metav1.LabelSelectorAsSelector(podSelector)
+	c := cs(req)
+	if err != nil || c == nil {
+		return nil, "unknown"
+	}
+	list, err := c.CoreV1().Pods(nsOr(req, "")).List(ctx, metav1.ListOptions{
+		LabelSelector: selector.String(),
+		Limit:         batchRelationshipListLimit,
+	})
+	if err != nil {
+		return nil, "unknown (pods could not be listed)"
+	}
+	rows := make([][]string, 0, len(list.Items))
+	for _, pod := range list.Items {
+		rows = append(rows, []string{pod.Name, string(pod.Status.Phase), podReadyLabel(pod)})
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i][0] < rows[j][0] })
+	count := fmtInt(len(rows))
+	if list.Continue != "" {
+		count += "+"
+	}
+	return rows, count
 }
 
 func netpolIngressRows(rules []networkingv1.NetworkPolicyIngressRule) [][]string {

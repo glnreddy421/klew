@@ -269,7 +269,7 @@ func BuildResourceCatalog(ctx context.Context, client *Client, namespace string,
 		ctx = context.Background()
 	}
 	start := time.Now()
-	discovered, failedGroups, err := discoverAPIResources(client)
+	discovered, failedGroups, err := discoverAPIResources(ctx, client)
 	if err != nil {
 		return model.ResourceCatalog{}, err
 	}

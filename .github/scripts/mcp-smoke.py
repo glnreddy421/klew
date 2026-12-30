@@ -24,6 +24,8 @@ EXPECTED_TOOLS = {
     "klew_event_history",
     "klew_workload_changes",
     "klew_list_extensions",
+    "klew_check_reachability",
+    "klew_check_upgrade",
 }
 
 

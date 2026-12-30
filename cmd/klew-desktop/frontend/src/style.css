@@ -25104,3 +25104,247 @@ html.mac-inset-titlebar .app-root > .cluster-connection-banner:first-child {
   max-height: none;
   overflow-y: auto;
 }
+
+/* ---- Reach: can one workload connect to another? ---- */
+.reach-view {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px 24px 32px;
+  overflow-y: auto;
+}
+
+.reach-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.reach-side {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.reach-side.reach-port {
+  flex: 0 0 120px;
+}
+
+.reach-side-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.reach-side-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 6px;
+}
+
+.reach-form-arrow {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  color: var(--text-secondary);
+}
+
+.search-select {
+  min-width: 0;
+}
+
+.search-select-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-select-btn:hover {
+  background: var(--surface-hover-strong);
+}
+
+.search-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-select-value.is-empty,
+.search-select-note {
+  color: var(--text-secondary);
+}
+
+.search-select-note {
+  flex-shrink: 0;
+  font-size: 11.5px;
+}
+
+.search-select-btn svg {
+  flex-shrink: 0;
+}
+
+.reach-hint {
+  margin: 28px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.reach-error {
+  margin: 20px 0 0;
+  font-size: 13px;
+  color: var(--crit);
+  overflow-wrap: anywhere;
+}
+
+.reach-answer {
+  margin-top: 24px;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.reach-answer.is-loading {
+  opacity: 0.6;
+}
+
+.reach-answer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.reach-verdict {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.reach-view .tone-ok { color: var(--ok); }
+.reach-view .tone-no { color: var(--crit); }
+.reach-view .tone-warn { color: var(--warn); }
+.reach-view .tone-unknown,
+.reach-view .tone-note { color: var(--text-secondary); }
+
+.reach-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 20px;
+}
+
+.reach-node {
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.reach-node-title,
+.reach-node-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reach-node-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reach-node-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.reach-link {
+  display: inline-flex;
+}
+
+.reach-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reach-step {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.reach-step-mark {
+  display: inline-flex;
+  padding-top: 1px;
+}
+
+.reach-step-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reach-step-detail {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.reach-step-objects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.reach-object {
+  max-width: 100%;
+  padding: 4px 9px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reach-object:hover {
+  background: var(--surface-hover-strong);
+}
+
+.reach-caveats {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.reach-caveats p {
+  margin: 0 0 4px;
+}

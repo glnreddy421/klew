@@ -11,7 +11,7 @@ import (
 )
 
 func TestInvestigableTypesComeFromCollectors(t *testing.T) {
-	custom, err := NewResourceCollector(ResourceCollectorSpec{Name: "certificates", Group: "cert-manager.io", Resource: "certificates"})
+	custom, err := NewResourceCollector(ResourceCollectorSpec{Name: "rollouts", Group: "argoproj.io", Resource: "rollouts"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestInvestigableTypesComeFromCollectors(t *testing.T) {
 	if got["apps/deployments"].Kind != "Deployment" {
 		t.Errorf("typed lister kind = %q", got["apps/deployments"].Kind)
 	}
-	if c := got["cert-manager.io/certificates"]; !c.Custom || c.Collector != "certificates" {
+	if c := got["argoproj.io/rollouts"]; !c.Custom || c.Collector != "rollouts" {
 		t.Errorf("custom collector = %+v", c)
 	}
 	for _, never := range []string{"/secrets", "coordination.k8s.io/leases", "storage.k8s.io/storageclasses", "/nodes"} {
@@ -36,7 +36,7 @@ func TestInvestigableTypesComeFromCollectors(t *testing.T) {
 			t.Errorf("%s should not be investigable", never)
 		}
 	}
-	if types[len(types)-1].Group != "cert-manager.io" {
+	if types[len(types)-1].Group != "argoproj.io" {
 		t.Errorf("custom types should come last, got %+v", types[len(types)-1])
 	}
 }

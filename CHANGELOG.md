@@ -4,6 +4,23 @@ All notable changes to Klew are documented here. Version tags follow [SemVer](ht
 
 ## [Unreleased]
 
+### Desktop
+
+- **Reach: can A connect to B?** — a new mode beside Watch and Investigate. Pick a workload or pod and a Service, workload or pod in any namespace, and Klew says whether they can connect, shows where along the path it stops, and opens the NetworkPolicy that blocks it. It only reads the cluster and sends no traffic.
+- **Right-click a row** in Resources to investigate it, or to check what it can reach or whether something can reach it.
+- A NetworkPolicy's **Affected Pods** counts the pods it selects while browsing, not only after an investigation, and handles empty and expression selectors.
+- Fixed: a context picked in the first seconds after launch could switch back to the previous one.
+
+### Command line and MCP
+
+- **Can A reach B?** — `klew reach -n shop checkout payments` (and the `klew_check_reachability` tool) follows a connection through the Service, its port and ready endpoints, DNS, and the NetworkPolicies on both sides, and names the object that blocks it. It only reads the cluster and sends no traffic. Cilium, Calico, Istio and admin policies are detected but not evaluated; unless something else blocks the connection, the answer is then “unclear”.
+- **Upgrade check** — `klew upgrade-check` (and the `klew_check_upgrade` tool) lists what breaks on the next Kubernetes version, or one you name: API versions it removes that clients still call or that objects were last written with, nodes too old for the new control plane, and PodDisruptionBudgets that hold up node drains. Anything your permissions did not allow is listed as not checked.
+
+### Investigation
+
+- **Network failures at pod start explained** — a pod stuck because its network or sandbox could not be set up (`FailedCreatePodSandBox`) is now a critical problem that says why, such as no free pod IPs, a network plugin that is not ready, or a missing runtime class, and whether it affects one node or several.
+- **Certificates about to expire** — cert-manager Certificates that expired, were never issued, are past their renewal time or expire soon are reported. Klew reads the Certificate's status, never the Secret.
+
 ## [2.4.0] — 2026-12-27
 
 ### Desktop

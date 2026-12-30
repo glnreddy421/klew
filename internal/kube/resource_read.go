@@ -23,13 +23,13 @@ import (
 // and pod log reads; nothing here writes to the cluster.
 
 // DiscoverResources returns the cluster's preferred API resources (cached per
-// context, like the browse catalog).
-func DiscoverResources(client *Client) ([]DiscoveredResource, error) {
+// context, like the browse catalog). failedGroups are the group/versions the
+// cluster listed but did not describe; their resources are missing, not absent.
+func DiscoverResources(ctx context.Context, client *Client) (resources []DiscoveredResource, failedGroups []string, err error) {
 	if client == nil || client.Clientset == nil {
-		return nil, fmt.Errorf("kubernetes client is required")
+		return nil, nil, fmt.Errorf("kubernetes client is required")
 	}
-	resources, _, err := discoverAPIResources(client)
-	return resources, err
+	return discoverAPIResources(ctx, client)
 }
 
 // GVR returns the resource's group, version and resource name.

@@ -1,4 +1,4 @@
-import { SURFACE_META } from '../lib/constants'
+import { REACH_TAB, SURFACE_META } from '../lib/constants'
 import { investigationBreadcrumb } from '../lib/investigationContext'
 import { HeaderSlot } from '../context/HeaderSlotContext.jsx'
 
@@ -15,7 +15,8 @@ export function WorkspaceChrome({
   compact = false,
 }) {
   const meta = SURFACE_META[tab] || SURFACE_META.incident
-  const crumb = investigationBreadcrumb({
+  // Reach is about two objects, not the one being inspected.
+  const crumb = tab === REACH_TAB ? null : investigationBreadcrumb({
     cluster,
     inspectKey,
     inspectRow,

@@ -30,6 +30,9 @@ export const NAV_ITEMS_INVESTIGATION_INLINE = [...NAV_ITEMS_INVESTIGATION, NAV_I
 /** Tabs that belong to the Resources surface: browsing plus investigation results. */
 export const RESOURCES_SURFACE_TABS = new Set([NAV_ITEM_RESOURCES.id, ...NAV_ITEMS_INVESTIGATION_INLINE.map((i) => i.id)])
 
+/** "Can A reach B?", a mode of the bar shared with Watch and Investigate. */
+export const REACH_TAB = 'reach'
+
 export const NAV_ITEMS_SECONDARY = [
   { id: 'terminal', label: 'Terminal', navLabel: 'Terminal', hint: 'Context-aware cluster shell' },
   { id: 'live-logs', label: 'Live logs', navLabel: 'Live logs', hint: 'Stream container logs from selected pods (⌘⇧L)' },
@@ -47,6 +50,10 @@ export const SURFACE_META = {
   failures: {
     title: 'Failures',
     subtitle: 'Concrete failures in this investigation',
+  },
+  reach: {
+    title: 'Reach',
+    subtitle: 'Can one workload connect to another?',
   },
   resources: {
     title: 'Resources',

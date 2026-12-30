@@ -162,6 +162,7 @@ func (r *StateStore) recompute() {
 		r.rulesFor = r.state.Snapshot.CollectedAt
 	}
 	corr := r.corr.Correlate(r.state.Snapshot, evSignals, events)
+	leadWithSandboxCause(&corr, r.state.Snapshot, r.corr.Findings)
 	leadWithWorstProblem(&corr, r.state.Problems)
 	r.state.Headline = ProblemsHeadline(r.state.Problems)
 	r.state.Incidents = BuildIncidents(r.state.Snapshot, now)

@@ -1529,6 +1529,48 @@ export namespace main {
 	        this.kubeconfig = source["kubeconfig"];
 	    }
 	}
+	export class ReachChoicesOptions {
+	    context: string;
+	    kubeconfig: string;
+	    namespace: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReachChoicesOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.kubeconfig = source["kubeconfig"];
+	        this.namespace = source["namespace"];
+	    }
+	}
+	export class ReachOptions {
+	    context: string;
+	    kubeconfig: string;
+	    namespace: string;
+	    from: string;
+	    toNamespace: string;
+	    to: string;
+	    port: string;
+	    protocol: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReachOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.kubeconfig = source["kubeconfig"];
+	        this.namespace = source["namespace"];
+	        this.from = source["from"];
+	        this.toNamespace = source["toNamespace"];
+	        this.to = source["to"];
+	        this.port = source["port"];
+	        this.protocol = source["protocol"];
+	    }
+	}
 	export class RecentWarningsOptions {
 	    namespace: string;
 	    allNamespaces: boolean;
@@ -4581,6 +4623,176 @@ export namespace model {
 		}
 	}
 	
+
+}
+
+export namespace reach {
+	
+	export class ChoicePort {
+	    port: number;
+	    name?: string;
+	    protocol: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChoicePort(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.port = source["port"];
+	        this.name = source["name"];
+	        this.protocol = source["protocol"];
+	    }
+	}
+	export class Choice {
+	    kind: string;
+	    name: string;
+	    ports: ChoicePort[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Choice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.ports = this.convertValues(source["ports"], ChoicePort);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Choices {
+	    items: Choice[];
+	    unlisted: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Choices(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], Choice);
+	        this.unlisted = source["unlisted"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Endpoint {
+	    kind: string;
+	    name: string;
+	    namespace: string;
+	    pods?: string[];
+	    pod_count?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Endpoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.namespace = source["namespace"];
+	        this.pods = source["pods"];
+	        this.pod_count = source["pod_count"];
+	    }
+	}
+	export class Step {
+	    name: string;
+	    status: string;
+	    detail: string;
+	    objects?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Step(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	        this.objects = source["objects"];
+	    }
+	}
+	export class Result {
+	    from: Endpoint;
+	    to: Endpoint;
+	    port: string;
+	    protocol: string;
+	    verdict: string;
+	    summary: string;
+	    steps: Step[];
+	    caveats?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Result(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.from = this.convertValues(source["from"], Endpoint);
+	        this.to = this.convertValues(source["to"], Endpoint);
+	        this.port = source["port"];
+	        this.protocol = source["protocol"];
+	        this.verdict = source["verdict"];
+	        this.summary = source["summary"];
+	        this.steps = this.convertValues(source["steps"], Step);
+	        this.caveats = source["caveats"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 
 }
 

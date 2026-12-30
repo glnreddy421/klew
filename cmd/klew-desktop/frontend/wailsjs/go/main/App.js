@@ -14,6 +14,10 @@ export function CheckPlacement() {
   return window['go']['main']['App']['CheckPlacement']();
 }
 
+export function CheckReach(arg1) {
+  return window['go']['main']['App']['CheckReach'](arg1);
+}
+
 export function ClearEventHistory() {
   return window['go']['main']['App']['ClearEventHistory']();
 }
@@ -168,6 +172,10 @@ export function PauseLogStream(arg1) {
 
 export function PrepareUpdate() {
   return window['go']['main']['App']['PrepareUpdate']();
+}
+
+export function ReachChoices(arg1) {
+  return window['go']['main']['App']['ReachChoices'](arg1);
 }
 
 export function RefreshInvestigation() {

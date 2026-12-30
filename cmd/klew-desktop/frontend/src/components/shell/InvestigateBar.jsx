@@ -7,11 +7,13 @@ import { useHeaderSlotRef } from '../../context/HeaderSlotContext.jsx'
 
 export const MODE_WATCH = 'watch'
 export const MODE_INVESTIGATE = 'investigate'
+export const MODE_REACH = 'reach'
 
 /**
  * One bar on the Resources surface. Watch browses; Investigate picks one
  * namespace, optionally narrows to resources in it, and runs an
- * investigation whose results show as tabs on the same screen.
+ * investigation whose results show as tabs on the same screen. Reach asks
+ * whether one workload can connect to another.
  */
 export function InvestigateBar({
   mode,
@@ -37,19 +39,20 @@ export function InvestigateBar({
   onStop,
 }) {
   const investigating = mode === MODE_INVESTIGATE
+  const reaching = mode === MODE_REACH
   const busy = running || starting
   const namespace = scope?.namespace || ''
   const contextSlot = useHeaderSlotRef('context')
   const toolsSlot = useHeaderSlotRef('tools')
 
   return (
-    <div className={`investigate-bar ${investigating ? 'is-investigating' : ''}`} role="toolbar" aria-label="Watch or investigate">
+    <div className={`investigate-bar ${investigating ? 'is-investigating' : ''}`} role="toolbar" aria-label="Watch, investigate or reach">
       <div className="investigate-bar-lens-row">
         <div className="scope-lens-toggle investigate-bar-mode" role="group" aria-label="Mode">
           <button
             type="button"
-            className={`scope-lens-btn ${!investigating ? 'is-active' : ''}`}
-            aria-pressed={!investigating}
+            className={`scope-lens-btn ${!investigating && !reaching ? 'is-active' : ''}`}
+            aria-pressed={!investigating && !reaching}
             onClick={() => onModeChange?.(MODE_WATCH)}
             title="Browse resources across namespaces"
           >
@@ -67,6 +70,15 @@ export function InvestigateBar({
               className={`investigate-mode-glyph ${busy ? 'is-busy' : ''}`}
             />
             Investigate
+          </button>
+          <button
+            type="button"
+            className={`scope-lens-btn ${reaching ? 'is-active' : ''}`}
+            aria-pressed={reaching}
+            onClick={() => onModeChange?.(MODE_REACH)}
+            title="Check whether one workload can connect to another"
+          >
+            Reach
           </button>
         </div>
       </div>

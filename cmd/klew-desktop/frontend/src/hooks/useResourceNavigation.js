@@ -108,6 +108,9 @@ export function useResourceNavigation(tree, { enabled = true, memoryKey = '' } =
   }, [])
 
   const selectKind = useCallback((groupId, kind, resourceId) => {
+    // Seen at once by the reconcile effect, which on mount runs before the
+    // next render and would otherwise put the default back.
+    selectionRef.current = { selectedGroupId: groupId, selectedKind: kind, selectedResourceId: resourceId || null }
     setSelectedGroupId(groupId)
     setSelectedKind(kind)
     setSelectedResourceId(resourceId || null)

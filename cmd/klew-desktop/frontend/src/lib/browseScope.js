@@ -25,6 +25,14 @@ export function normalizeBrowseScope(raw) {
   return singleBrowseScope(raw.namespace)
 }
 
+/** Whether browsing scope lists objects of namespace. */
+export function browseScopeIncludes(scope, namespace) {
+  const s = normalizeBrowseScope(scope)
+  if (s.mode === 'all') return true
+  if (s.mode === 'multi') return s.namespaces.includes(namespace)
+  return s.namespace === namespace
+}
+
 export function browseScopeLabel(scope, { namespaces = [] } = {}) {
   const nsList = Array.isArray(namespaces) ? namespaces : []
   const s = normalizeBrowseScope(scope)

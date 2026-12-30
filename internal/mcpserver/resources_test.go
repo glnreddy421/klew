@@ -36,7 +36,9 @@ func resourceServer(t *testing.T, opts Options, objs ...runtime.Object) *Server 
 	s := testServer(cs, nil)
 	s.opts = opts
 	s.shape = shaper{noLogSamples: opts.NoLogSamples}
-	s.discover = func(*kube.Client) ([]kube.DiscoveredResource, error) { return testResources, nil }
+	s.discover = func(context.Context, *kube.Client) ([]kube.DiscoveredResource, []string, error) {
+		return testResources, nil, nil
+	}
 	s.newClient = func(_, namespace string) (*kube.Client, error) {
 		return &kube.Client{Clientset: cs, Dynamic: dyn, Config: &rest.Config{Host: "https://lab"}, Context: "kind-lab", Namespace: namespace}, nil
 	}
