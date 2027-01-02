@@ -166,3 +166,6 @@ snapshot_date,referrer,count_14d,uniques_14d
 2027-01-01,github.com,5,1
 2027-01-01,Google,2,2
 2027-01-01,reddit.com,2,2
+2027-01-02,github.com,5,1
+2027-01-02,reddit.com,3,3
+2027-01-02,Google,2,2
